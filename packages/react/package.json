@@ -55,7 +55,7 @@
   "devDependencies": {
     "@ecsia/relations": "workspace:*",
     "@ecsia/scheduler": "workspace:*",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "react": "^19.3.1"
   }
 }
