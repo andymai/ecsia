@@ -142,6 +142,10 @@ describe('browser transport path (waitAsync tier + ecsiaWorker bootstrap) reprod
 
     await outcome
     expect(thr.world.phase).toBe('serial')
+
+    pool = new WorkerPool({ world: thr.world, workers: 1, systems, transport: browserishTransport() })
+    await pool.ready()
+    await thrSched.updateThreaded(pool, 1)
   })
 
   test('pool without transport and without kernelModule fails loud (node default needs kernels)', () => {
