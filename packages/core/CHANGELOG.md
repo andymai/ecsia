@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.3](https://github.com/andymai/ecsia/compare/core-v0.30.2...core-v0.30.3) (2026-12-26)
+
+
+### Miscellaneous
+
+* **core:** Synchronize ecsia versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/schema bumped to 0.30.3
+
 ## [0.30.2](https://github.com/andymai/ecsia/compare/core-v0.30.1...core-v0.30.2) (2026-08-03)
 
 

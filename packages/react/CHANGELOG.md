@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.30.3](https://github.com/andymai/ecsia/compare/react-v0.30.2...react-v0.30.3) (2026-12-26)
+
+
+### Miscellaneous
+
+* **react:** Synchronize ecsia versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.3
+    * @ecsia/schema bumped to 0.30.3
+  * devDependencies
+    * @ecsia/relations bumped to 0.30.3
+    * @ecsia/scheduler bumped to 0.30.3
+
 ## [0.30.2](https://github.com/andymai/ecsia/compare/react-v0.30.1...react-v0.30.2) (2026-08-03)
 
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.30.3](https://github.com/andymai/ecsia/compare/scheduler-v0.30.2...scheduler-v0.30.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **scheduler:** let dispose() wait for the update that still runs ([#239](https://github.com/andymai/ecsia/issues/239)) ([914c9e6](https://github.com/andymai/ecsia/commit/914c9e6bf487d140d53b791b1d55a46852a0f620))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.3
+    * @ecsia/schema bumped to 0.30.3
+  * devDependencies
+    * @ecsia/relations bumped to 0.30.3
+
 ## [0.30.2](https://github.com/andymai/ecsia/compare/scheduler-v0.30.1...scheduler-v0.30.2) (2026-08-03)
 
 
