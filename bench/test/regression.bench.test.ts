@@ -6,7 +6,7 @@
 // in the default `pnpm test` (where measurement noise would flake unit CI). Ratchet ceilings down in
 // the baseline file when a path durably improves.
 
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
@@ -53,7 +53,10 @@ const baseline = JSON.parse(
 
 describe.skipIf(!ENABLED)('bench regression — ecsia/bitECS ns/entity ratios under ceiling', { timeout: 120_000 }, () => {
   // ONE bitECS control measured in the same process/run as the ecsia paths below.
-  const bit = nsPerEntity(makeBitEcsIter)
+  let bit = 0
+  beforeAll(() => {
+    bit = nsPerEntity(makeBitEcsIter)
+  })
 
   test.each([
     ['bindColumns', makeEcsiaPinnedIter as (n: number) => CtxIter],

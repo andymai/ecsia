@@ -35,7 +35,7 @@ export interface SessionRecord {
 const MAX_DEFLATED = 96 * 1024
 const MAX_INFLATED = 2 * 1024 * 1024
 const MAX_EVENTS = 250_000
-const MAX_TICKS = 60 * 60 * 40 // 40 minutes
+export const MAX_TICKS = 60 * 60 * 40 // 40 minutes
 
 async function pipeThrough(
   bytes: Uint8Array,
@@ -82,7 +82,9 @@ function b64urlDecode(s: string): Uint8Array | null {
   }
 }
 
-export async function encodeSession(rec: SessionRecord): Promise<string> {
+/** Null for a session that is too large for `decodeSession` to read back. */
+export async function encodeSession(rec: SessionRecord): Promise<string | null> {
+  if (rec.events.length > MAX_EVENTS || rec.finalTick > MAX_TICKS) return null
   const buf: number[] = [0x57, 0x31] // 'W','1'
   const u32 = (v: number): void => {
     buf.push(v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff)
@@ -121,9 +123,9 @@ export async function encodeSession(rec: SessionRecord): Promise<string> {
     lastElem = ev.elem
     lastR = ev.r
   }
-  const raw = Uint8Array.from(buf)
-  const deflated = await pipeThrough(raw, new CompressionStream('deflate-raw'), MAX_DEFLATED)
-  return b64urlEncode(deflated ?? raw)
+  if (buf.length > MAX_INFLATED) return null
+  const deflated = await pipeThrough(Uint8Array.from(buf), new CompressionStream('deflate-raw'), MAX_DEFLATED)
+  return deflated === null ? null : b64urlEncode(deflated)
 }
 
 export async function decodeSession(payload: string): Promise<SessionRecord | null> {

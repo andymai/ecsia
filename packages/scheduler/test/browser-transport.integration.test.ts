@@ -125,6 +125,25 @@ describe('browser transport path (waitAsync tier + ecsiaWorker bootstrap) reprod
     }
   })
 
+  test('dispose() during a wave rejects that wave', async () => {
+    const thr = seedWorld(true, 1, 4)
+    const RegenT = defineSystem({ name: 'Regen', read: [], write: [thr.Health], run() {} })
+    const thrSched = createScheduler(thr.world, [RegenT], { workers: 1 })
+    const systems: PoolSystem[] = [
+      { id: 0 as unknown as SystemId, name: 'Regen', matchComponents: [thr.Health], kernel: () => {}, maxSpawnsPerWave: 0 },
+    ]
+    pool = new WorkerPool({ world: thr.world, workers: 1, systems, transport: browserishTransport() })
+    await pool.ready()
+
+    const frame = thrSched.updateThreaded(pool, 1)
+    const outcome = expect(frame).rejects.toThrow('worker pool disposed')
+    while (thr.world.phase !== 'wave') await Promise.resolve()
+    await pool.dispose()
+
+    await outcome
+    expect(thr.world.phase).toBe('serial')
+  })
+
   test('pool without transport and without kernelModule fails loud (node default needs kernels)', () => {
     const thr = seedWorld(true, 1, 4)
     const systems: PoolSystem[] = [

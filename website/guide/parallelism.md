@@ -56,7 +56,7 @@ export function buildWorkerKernels() {
 **2. The `threading` option.** Point the scheduler at that module and `await update()`. The
 scheduler creates and owns the worker pool — lazily, on the first update — derives the
 dispatch list from its own plan, and runs each round's worker-eligible systems on the pool.
-`dispose()` shuts the pool down.
+`dispose()` waits for an update that still runs, then shuts the pool down.
 
 ```ts
 import { createWorld, defineComponent, defineSystem, createScheduler } from '@ecsia/kit'
