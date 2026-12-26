@@ -172,7 +172,7 @@ export function createScheduler(
   let pool: RoundDispatcher | null = threading?.pool ?? null
   let ownedPool: WorkerPool | null = null
   let fellBack = false
-  let inFlight = false
+  let inFlight: Promise<void> | null = null
 
   const fallBack = (reason: string): void => {
     fellBack = true
@@ -238,21 +238,22 @@ export function createScheduler(
     }
   }
 
-  async function updateAuto(dt: number): Promise<void> {
-    if (inFlight) {
-      throw new Error('scheduler.update: the previous threaded update is still in flight — await update() before calling it again')
-    }
-    inFlight = true
+  async function runAuto(dt: number): Promise<void> {
     try {
       const p = await ensurePool()
-      if (p === null) {
-        runUpdate(env, plan, dt)
-        return
-      }
-      await runUpdateThreaded(env, plan, p, dt)
+      if (p === null) runUpdate(env, plan, dt)
+      else await runUpdateThreaded(env, plan, p, dt)
     } finally {
-      inFlight = false
+      inFlight = null
     }
+  }
+
+  async function updateAuto(dt: number): Promise<void> {
+    if (inFlight !== null) {
+      throw new Error('scheduler.update: the previous threaded update is still in flight — await update() before calling it again')
+    }
+    inFlight = runAuto(dt)
+    await inFlight
   }
 
   return {
@@ -265,6 +266,8 @@ export function createScheduler(
       return runUpdateThreaded(env, plan, pool, dt)
     },
     async dispose(): Promise<void> {
+      // The update can still be starting the pool, or waiting on a wave that ended workers never finish.
+      while (inFlight !== null) await inFlight.catch(() => {})
       const own = ownedPool
       ownedPool = null
       pool = threading?.pool ?? null

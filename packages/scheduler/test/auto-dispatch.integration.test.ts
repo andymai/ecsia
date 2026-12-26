@@ -11,6 +11,7 @@ import { createWorld, defineComponent, write } from '@ecsia/core'
 import type { EntityHandle } from '@ecsia/core'
 import { createScheduler, defineSystem } from '@ecsia/scheduler'
 import type { SchedulerHandle } from '@ecsia/scheduler'
+import { WorkerPool } from '../src/workers/pool.js'
 
 const WORKER_ENTRY = fileURLToPath(new URL('../dist/workers/worker-entry.js', import.meta.url))
 const KERNEL_MODULE = fileURLToPath(new URL('./fixtures/m7-kernels.mjs', import.meta.url))
@@ -89,6 +90,35 @@ describe('auto-dispatch: update() drives the threaded loop through a scheduler-o
 
     await sched.dispose() // explicit (afterEach also covers it) — must be idempotent
     await sched.dispose()
+  })
+
+  test('dispose() during an update lets that update finish first', async () => {
+    const thr = seedWorld(true, 2, 8)
+    const RegenT = defineSystem({ name: 'Regen', read: [], write: [thr.Health], run() {} })
+    sched = createScheduler(thr.world, [RegenT], {
+      threading: { kernelModule: KERNEL_MODULE, workerEntryUrl: WORKER_ENTRY },
+    })
+    await sched.update(1)
+
+    const frame = sched.update(1)
+    await Promise.all([frame, sched.dispose()])
+
+    expect(thr.world.phase).toBe('serial')
+    const first = thr.world.entity(thr.handles[0] as EntityHandle)
+    expect((first.read(thr.Health) as { hp: number }).hp).toBe(2)
+  })
+
+  test('dispose() during the first update also ends the pool which that update starts', async () => {
+    const thr = seedWorld(true, 2, 8)
+    const RegenT = defineSystem({ name: 'Regen', read: [], write: [thr.Health], run() {} })
+    const ended = vi.spyOn(WorkerPool.prototype, 'dispose')
+    sched = createScheduler(thr.world, [RegenT], {
+      threading: { kernelModule: KERNEL_MODULE, workerEntryUrl: WORKER_ENTRY },
+    })
+
+    await Promise.all([sched.update(1), sched.dispose()])
+
+    expect(ended).toHaveBeenCalledOnce()
   })
 
   test('workers default from world.options.scheduler.workers when the option is omitted', async () => {

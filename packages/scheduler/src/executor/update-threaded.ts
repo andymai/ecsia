@@ -77,13 +77,16 @@ export async function runUpdateThreaded(env: ExecutorEnv, plan: SchedulePlan, po
     throw new Error(`scheduler.update entered with world.phase === '${world.phase}', expected 'serial'`)
   }
   world.__topics.beginUpdate()
-  world.frameReset()
-  for (const wave of plan.waves) {
-    await runWaveThreaded(env, pool, wave, dt)
+  try {
+    world.frameReset()
+    for (const wave of plan.waves) {
+      await runWaveThreaded(env, pool, wave, dt)
+    }
+    if (env.observerCadence === 'frame-end') world.observerDrain()
+    world.flushLogs()
+  } finally {
+    world.__topics.endUpdate()
   }
-  if (env.observerCadence === 'frame-end') world.observerDrain()
-  world.flushLogs()
-  world.__topics.endUpdate()
   if (world.phase !== 'serial') {
     throw new Error(`scheduler.update exited with world.phase === '${world.phase}', expected 'serial'`)
   }

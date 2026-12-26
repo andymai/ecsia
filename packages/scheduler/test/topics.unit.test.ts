@@ -286,6 +286,37 @@ describe('world.publish timing', () => {
   })
 })
 
+describe('an update that throws', () => {
+  test('the next update runs, and it delivers what the failed one published', () => {
+    const T = defineTopic('Survives', { n: 'i32' })
+    const world = createWorld({})
+    let fail = true
+    const got: number[] = []
+    const Pub = defineSystem({ name: 'Pub', publish: [T], run: ({ publish, dt }) => publish(T, { n: dt }) })
+    const Fails = defineSystem({
+      name: 'Fails',
+      after: [Pub],
+      run() {
+        if (fail) throw new Error('system failed')
+      },
+    })
+    const Reads = defineSystem({
+      name: 'Reads',
+      consume: [T],
+      after: [Fails],
+      run({ consume }) {
+        for (const ev of consume(T)) got.push(ev.n)
+      },
+    })
+    const sched = createScheduler(world, [Pub, Fails, Reads])
+    expect(() => sched.update(1)).toThrow('system failed')
+    world.publish(T, { n: 10 })
+    fail = false
+    sched.update(2)
+    expect(got).toEqual([1, 10, 2])
+  })
+})
+
 describe('dev-mode declaration errors', () => {
   test('an undeclared publish throws naming the system and the missing declaration', () => {
     const T = defineTopic('Undeclared1', { n: 'i32' })

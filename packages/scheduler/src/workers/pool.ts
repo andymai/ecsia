@@ -550,6 +550,7 @@ export class WorkerPool {
   async dispose(): Promise<void> {
     if (this.#disposed) return
     this.#disposed = true
+    this.#failWith(new Error('worker pool disposed'))
     await this.#spawning.catch(() => {}) // settle the spawn phase so no worker outlives dispose
     this.#wakeGen = -1
     for (const slot of this.#slots) {

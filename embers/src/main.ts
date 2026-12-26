@@ -3,7 +3,7 @@
 // touches the sim goes through the per-tick event queue, so live painting, scripts, and replays
 // are one code path — which is why a share URL reproduces any session byte for byte.
 
-import { decodeSession, encodeSession } from './game/codec.js'
+import { decodeSession, encodeSession, MAX_TICKS } from './game/codec.js'
 import type { RecEvent, SessionRecord } from './game/codec.js'
 import { toSegment } from './game/feed.js'
 import { PRESETS, attractProgram } from './game/scripts.js'
@@ -61,17 +61,20 @@ const pointer = { down: false, x: 0, y: 0 }
 let liveLast: { x: number; y: number } | null = null
 let scriptLast: { x: number; y: number } | null = null
 
-function newSession(newSeed: number): void {
+function newSession(newSeed: number): Sim {
   if (sim !== null) void sim.dispose()
+  endReplay()
   seed = newSeed >>> 0
   const threaded = isolationOk()
-  sim = buildSim({ seed, threaded, workers: workerCount, ...(threaded ? { createWorker: makeWorker } : {}) })
+  const next = buildSim({ seed, threaded, workers: workerCount, ...(threaded ? { createWorker: makeWorker } : {}) })
+  sim = next
   recorded = []
   script = []
   scriptAt = 0
   liveLast = null
   scriptLast = null
   lastHash = null
+  return next
 }
 
 function feedScript(events: RecEvent[], baseTick: number): void {
@@ -289,6 +292,10 @@ function buildDock(): void {
         events: recorded,
       }
       const payload = await encodeSession(rec)
+      if (payload === null) {
+        toast('this scene is too big for a link\nCLEAR starts a new one')
+        return
+      }
       const url = `${location.origin}${location.pathname}#r=${payload}`
       history.replaceState(null, '', `#r=${payload}`)
       try {
@@ -320,30 +327,36 @@ function buildDock(): void {
 // ---------------------------------------------------------------------------------------------
 // Replay
 // ---------------------------------------------------------------------------------------------
+function endReplay(): void {
+  replayTarget = null
+  progress.style.display = 'none'
+}
+
 async function runReplay(rec: SessionRecord): Promise<void> {
+  const replay = newSession(rec.seed)
   replayTarget = rec
-  newSession(rec.seed)
   feedScript(rec.events, 0)
   progress.style.display = 'block'
   updateHud()
   const target = rec.finalTick
-  while (sim !== null && sim.tick() < target) {
-    const until = Math.min(target, sim.tick() + 240)
-    while (sim.tick() < until) {
-      pumpTickEvents(sim.tick() + 1)
-      const p = sim.step()
+  // CLEAR and the presets start another session while a step or a frame is pending.
+  while (replay.tick() < target) {
+    const until = Math.min(target, replay.tick() + 240)
+    while (replay.tick() < until) {
+      pumpTickEvents(replay.tick() + 1)
+      const p = replay.step()
       if (p !== undefined) await p
+      if (sim !== replay) return
     }
-    progressBar.style.width = `${((sim.tick() / target) * 100).toFixed(1)}%`
+    progressBar.style.width = `${((replay.tick() / target) * 100).toFixed(1)}%`
     if (renderer !== null) {
-      renderer.updateCells(sim.cols())
-      renderer.updateField(sim.fields())
+      renderer.updateCells(replay.cols())
+      renderer.updateField(replay.fields())
     }
     await new Promise(requestAnimationFrame)
+    if (sim !== replay) return
   }
-  progress.style.display = 'none'
-  if (sim === null) return
-  const h = sim.hash() >>> 0
+  const h = replay.hash() >>> 0
   lastHash = h
   const ok = h === rec.finalHash
   toast(
@@ -353,7 +366,7 @@ async function runReplay(rec: SessionRecord): Promise<void> {
     6000,
   )
   recorded = [...rec.events]
-  replayTarget = null
+  endReplay()
   interacted = true
   attractArmed = false
   updateHud()
@@ -412,7 +425,7 @@ async function boot(): Promise<void> {
 
   if (bench !== null) {
     const seedArg = Number(/[#&]seed=(\d+)/.exec(location.hash)?.[1] ?? '7') >>> 0
-    const ticks = Math.max(1, Number(/[#&]ticks=(\d+)/.exec(location.hash)?.[1] ?? '600'))
+    const ticks = Math.min(MAX_TICKS, Math.max(1, Number(/[#&]ticks=(\d+)/.exec(location.hash)?.[1] ?? '600')))
     await runBench(bench[1]!, seedArg, ticks)
     return
   }
