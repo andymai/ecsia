@@ -168,6 +168,18 @@ describe('prefabs — inheritance chains & override precedence', () => {
     expect(matched.sort()).toEqual([i1 as number, i2 as number].sort())
   })
 
+  it('extends a base at the end of a very long chain of addPair links', () => {
+    const { rel } = makeKit()
+    let base = rel.definePrefab()
+    for (let i = 0; i < 12_000; i++) {
+      const next = rel.definePrefab()
+      rel.addPair(next, rel.IsA, base)
+      base = next
+    }
+    const child = rel.definePrefab({ extends: base })
+    expect([...rel.targetsOf(child, rel.IsA)]).toHaveLength(12_001)
+  })
+
   it('a manually-created IsA cycle terminates the ancestor walk (visited set) with a dev warn', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
@@ -182,6 +194,23 @@ describe('prefabs — inheritance chains & override precedence', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('IsA cycle'))
     } finally {
       warn.mockRestore()
+    }
+  })
+
+  it('a prefab that extends a re-parented base records the same ancestors as an instance of that base', () => {
+    const { rel, Health } = makeKit()
+    const root = rel.definePrefab([Health, { hp: 1 }])
+    const mid = rel.definePrefab({ extends: root })
+    const base = rel.definePrefab([Health, { hp: 2 }])
+    rel.addPair(base, rel.IsA, mid) // records only the direct pair, not mid's own ancestor
+
+    const child = rel.definePrefab({ extends: base })
+    const instance = rel.spawnFrom(base)
+    const childInstance = rel.spawnFrom(child)
+    for (const e of [child, instance, childInstance]) {
+      expect(new Set(rel.targetsOf(e, rel.IsA))).toEqual(
+        new Set(e === childInstance ? [child, base, mid, root] : [base, mid, root]),
+      )
     }
   })
 

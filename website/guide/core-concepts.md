@@ -112,6 +112,7 @@ speedup that falls back to the normal loop for anything it can't compile, so the
 learn and no result to second-guess. (For the last nanosecond on a loop you're willing to write
 against raw typed arrays, [`bindColumns`](/guide/performance#bind-your-loop-once-bindcolumns) drops
 the reactivity bookkeeping too — the [performance page](/guide/performance) covers both.)
+
 ### Deriving narrower queries
 
 `query.derive(...terms)` builds the query for *this query's terms plus the new ones*.
