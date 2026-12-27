@@ -336,6 +336,17 @@ describe('analyzeEachBody — transform unit', () => {
     },
   )
 
+  test.each([
+    'var last; e.position.x = Number(last === undefined); last = e.velocity.dx',
+    'e.position.x = arguments.length',
+    'e.position.x = this.speed',
+    'e.position.x = eval("1")',
+    '++(e.velocity.dx).foo; e.position.x = 1',
+    '++((e.velocity.dx)).foo; e.position.x = 1',
+  ])('falls back for a body that means something else in the loop: %s', (text) => {
+    expect(analyzeEachBody(fromText(text), deps as never)).toBeNull()
+  })
+
   test('a with statement falls back, because a write in it does not name its component', () => {
     expect(analyzeEachBody(fromText('with (e.position) x = 2'), deps as never)).toBeNull()
   })

@@ -64,8 +64,9 @@ export interface EachAnalyzeDeps {
 // Statements we refuse to compile (see header). Word-boundaried for keywords; literal for operators. A
 // match anywhere in the BODY BLOCK (not the outer signature — its own `=>` is fine) forces the proxy
 // fallback. Local `const`/`let` are allowed: they keep the body straight-line. A nested `=>`/`function`
-// (closures), control flow, short-circuit, and spread all bail.
-const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|with|in|instanceof|typeof)\b|=>|\?|&&|\|\||\.\.\.|`/
+// (closures), control flow, short-circuit, and spread all bail. So do `var`, which would keep its value
+// from one entity to the next, and `arguments`, `this` and `eval`, which mean something else in the loop.
+const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|with|in|instanceof|typeof|var|arguments|this|eval)\b|=>|\?|&&|\|\||\.\.\.|`/
 // EVERY identifier the generated loop introduces is `__`-prefixed (`__v0`, `__trackWrite`, `__ctx`, …).
 // So a single guard — reject ANY double-underscore in the body — makes a user local collision impossible:
 // it can never shadow a generated name (which would silently corrupt under sloppy-mode `new Function`).
@@ -223,6 +224,8 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
       tail = tail.replace(/^\s*\)/, '')
     }
     const rest = tail.replace(/^\s+/, '')
+    // `++(e.pos.x).foo` writes to `foo`, not to the field.
+    if (/^[.[(]/.test(rest)) return null
     // After a line break, a `++`/`--` is a prefix of the next statement.
     const postInc =
       (rest.startsWith('++') || rest.startsWith('--')) && !LINE_BREAK.test(tail.slice(0, tail.length - rest.length))
