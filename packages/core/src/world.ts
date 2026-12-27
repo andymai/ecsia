@@ -664,7 +664,7 @@ export function createWorld(options: WorldOptions = {}): World {
     resolveWrite: (handle, archetypeId, row, def, lenient) =>
       divertWrite(handle, def, lenient) ?? storage.resolveWrite(handle, archetypeId, row, def, lenient),
   }
-  function divertTarget(handle: EntityHandle, def: unknown, lenient: boolean | undefined): { archId: number; row: number } | null {
+  function divertTarget(handle: EntityHandle, def: unknown, lenient: boolean | undefined): { readonly archId: number; readonly row: number } | null {
     if (lenient !== true || !sidecar.hasPending()) return null
     const index = handleIndexOf(handle as number)
     const gen = handleGeneration(handle, handleLayout) as number

@@ -280,11 +280,11 @@ export class SidecarStore {
    * resolver shim consults this for a dead-tenant ref before resolving through the live records that
    * a same-window re-mint has overwritten. Mirrors readForObserver's gen match.
    */
-  locationForObserver(index: number, gen: number): { archId: number; row: number } | undefined {
+  locationForObserver(index: number, gen: number): { readonly archId: number; readonly row: number } | undefined {
     const list = this.#pending.get(index)
     if (list === undefined) return undefined
     for (const pend of list) {
-      if (pend.gen === gen && pend.archId !== -1) return { archId: pend.archId, row: pend.row }
+      if (pend.gen === gen && pend.archId !== -1) return pend
     }
     return undefined
   }
