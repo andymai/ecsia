@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.30.4](https://github.com/andymai/ecsia/compare/react-v0.30.3...react-v0.30.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **react:** refuse a query term that only looks like a Pair term ([#249](https://github.com/andymai/ecsia/issues/249)) ([aed20bf](https://github.com/andymai/ecsia/commit/aed20bff7da58ebf0cb5691c7758f0727bc9e09a))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.4
+    * @ecsia/schema bumped to 0.30.4
+  * devDependencies
+    * @ecsia/relations bumped to 0.30.4
+    * @ecsia/scheduler bumped to 0.30.4
+
 ## [0.30.3](https://github.com/andymai/ecsia/compare/react-v0.30.2...react-v0.30.3) (2026-12-26)
 
 
