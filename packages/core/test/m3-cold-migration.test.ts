@@ -5,6 +5,7 @@
 // copy for a cold target — or a cold store that never reclaims rows — fails here.
 
 import { describe, expect, test } from 'vitest'
+import fc from 'fast-check'
 import { createWorld, defineComponent } from '@ecsia/core'
 import { ArchetypeStore, Bitmask, Buffers, ComponentRegistry, canonicalize, coldRowOf, probeCapabilities, sigHas } from '../src/internal.js'
 import type { ComponentId } from '@ecsia/core'
@@ -232,6 +233,49 @@ describe('cold-row reclamation: no monotonic leak, freed rows reused', () => {
     // Without reclamation nextRow would be ~100; with the free-list it stays at 1.
     expect(s.cold.nextRow.get(A)).toBe(1)
     expect(s.cold.rowOf.size).toBe(0) // no stale (index, componentId) mappings linger
+  })
+})
+
+describe('per-archetype resident sets stay the inverse of archOf', () => {
+  test('random add / remove / despawn / warm: each cold archetype lists its own entities', () => {
+    const op = fc.record({
+      kind: fc.constantFrom('add', 'remove', 'despawn', 'warm'),
+      entity: fc.integer({ min: 1, max: 12 }),
+      component: fc.integer({ min: 1, max: 4 }),
+    })
+    fc.assert(
+      fc.property(fc.array(op, { maxLength: 120 }), fc.integer({ min: 1, max: 4 }), (ops, maxHot) => {
+        const s = makeStore(4, maxHot)
+        const alive = new Set<number>()
+        for (const { kind, entity, component } of ops) {
+          if (!alive.has(entity)) {
+            seat(s, entity)
+            alive.add(entity)
+          }
+          const arch = s.store.byId[s.recordArch.get(entity)!]!
+          if (kind === 'add') s.store.migrateAdding(entity, component as ComponentId)
+          else if (kind === 'remove') s.store.migrateRemoving(entity, component as ComponentId)
+          else if (kind === 'warm') s.store.warm(arch.signature)
+          else {
+            s.store.removeRow(arch, s.recordRow.get(entity)!, (moved, row) => s.recordRow.set(moved, row))
+            alive.delete(entity)
+          }
+
+          const expected = new Map<number, number[]>()
+          for (const e of alive) {
+            const id = s.recordArch.get(e)!
+            if (s.store.byId[id]!.cold) expected.set(id, [...(expected.get(id) ?? []), e])
+          }
+          for (const a of s.store.byId) {
+            const residents = [...(s.cold.residentsOf.get(a.id) ?? [])].sort((x, y) => x - y)
+            expect(residents).toEqual((expected.get(a.id as number) ?? []).sort((x, y) => x - y))
+            if (a.cold) expect(a.count).toBe(residents.length)
+          }
+          expect(s.cold.archOf.size).toBe([...expected.values()].flat().length)
+        }
+      }),
+      { numRuns: 200 },
+    )
   })
 })
 

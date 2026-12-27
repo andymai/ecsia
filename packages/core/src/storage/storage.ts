@@ -7,7 +7,7 @@
 // All structural verbs run serial / main-thread. In the single-thread executor
 // world.phase stays 'serial' permanently, so every op takes the synchronous direct-apply path
 
-import type { ComponentDef, ComponentId, EntityHandle, Schema } from '@ecsia/schema'
+import type { ArchetypeId, ComponentDef, ComponentId, EntityHandle, Schema } from '@ecsia/schema'
 import { bindAccessorRow } from '../component/index.js'
 import type { AccessorWorld, ColumnSet, ComponentRuntime } from '../component/index.js'
 import { IS_DEV } from '../env.js'
@@ -100,10 +100,8 @@ export class Storage {
   // --- cold-query support: per-archetype residents + per-type cold value access ---
 
   /** Entity indices currently resident in cold archetype `archetypeId` (O(rows in that archetype)). */
-  *coldResidentsOf(archetypeId: number): Iterable<number> {
-    for (const [index, archId] of this.archetypes.cold.archOf) {
-      if ((archId as number) === archetypeId) yield index
-    }
+  coldResidentsOf(archetypeId: number): Iterable<number> {
+    return this.archetypes.cold.residentsOf.get(archetypeId as ArchetypeId) ?? []
   }
 
   /** The per-TYPE cold ColumnSet for `componentId` (cold blocks are keyed by component, not archetype). */

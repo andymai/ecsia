@@ -12,12 +12,15 @@
 // with entity count, and the row loop allocates nothing per row (asserted via a stable
 // chunk identity + a constant resolve count across two N).
 //
+// COLD-WALK a query over C cold archetypes visits each cold entity once, not C times. Counter
+// invariant: the Map entries that each() steps through stay below the entity count.
+//
 // A wall-clock assertion would be flaky across machines/JIT; these assert the STRUCTURE that makes the
 // win real, so a regression that re-introduces per-write handle decoding or per-call column rebuilding
 // fails deterministically.
 
-import { describe, expect, test } from 'vitest'
-import { buildColumnSet, bindAccessorRow, createWorld, defineComponent, write } from '@ecsia/core'
+import { describe, expect, test, vi } from 'vitest'
+import { buildColumnSet, bindAccessorRow, createWorld, defineComponent, defineTag, read, write } from '@ecsia/core'
 import type { QueryChunk } from '@ecsia/core'
 import { Buffers, ComponentRegistry, probeCapabilities } from '../src/internal.js'
 import type { AccessorWorld } from '../src/internal.js'
@@ -170,5 +173,36 @@ describe('CHUNK-SETUP-O(A) — eachChunk preamble is independent of N (structura
   test('the chunk is ONE reused instance across calls/passes (zero per-call chunk allocation)', () => {
     const { chunkIdentities } = build(1024)
     expect(chunkIdentities.size).toBe(1)
+  })
+})
+
+describe('COLD-WALK — a query over many cold archetypes does not rescan the cold store for each one', () => {
+  test('each() over 64 cold archetypes steps through fewer Map entries than there are entities', () => {
+    const Pos = defineComponent({ x: 'f32' }, { name: 'coldWalkPos' })
+    const tags = Array.from({ length: 6 }, (_, i) => defineTag(`coldWalkTag${i}`))
+    const world = createWorld({ components: [Pos, ...tags] as readonly ComponentDef<Schema>[], maxHotArchetypes: 1 })
+    const N = 256
+    for (let i = 0; i < N; i++) world.spawnWith(Pos, ...tags.filter((_, bit) => (i >> bit) & 1))
+    const q = world.query(read(Pos))
+    let visited = 0
+    q.each(() => visited++) // warms the per-archetype binding caches
+
+    const iterate = Map.prototype[Symbol.iterator]
+    let steps = 0
+    const spy = vi.spyOn(Map.prototype, Symbol.iterator).mockImplementation(function* (this: Map<unknown, unknown>) {
+      for (const entry of iterate.call(this)) {
+        steps += 1
+        yield entry
+      }
+      return undefined
+    })
+    try {
+      visited = 0
+      q.each(() => visited++)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(visited).toBe(N)
+    expect(steps).toBeLessThan(N)
   })
 })
