@@ -1,0 +1,16 @@
+packages/core/src/world.ts
+  h_b755e1950659f4 468-472
+packages/core/test/coverage-config-world-edges.test.ts
+  h_b755e1950659f4 6,58-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e7c80c2896e8c51caa66883df4d874f218263207",
+  "prompts": {},
+  "humans": {
+    "h_b755e1950659f4": {
+      "author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
