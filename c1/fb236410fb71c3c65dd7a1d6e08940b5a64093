@@ -1,0 +1,48 @@
+packages/core/src/world.ts
+  s_16e4c3aefa66e5::t_05de440ac613f5 460-464
+packages/core/test/rich-fields-invariants.test.ts
+  s_16e4c3aefa66e5::t_ff6f4f5b9bce37 379,382-383,385,395
+  s_16e4c3aefa66e5::t_b272f201592fbe 355-378,380-381,384,386-394,396-397
+packages/core/test/coverage-component-edges.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 22,147
+packages/core/test/coverage-store-init-warm.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 53
+packages/core/test/m3-storage-unit.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 51
+packages/core/test/m3-archetype.property.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 88
+packages/core/src/component/accessor.ts
+  s_16e4c3aefa66e5::t_05de440ac613f5 42,263-265
+packages/core/src/reactivity/observers.ts
+  s_16e4c3aefa66e5::t_05de440ac613f5 259-261,264
+packages/core/test/component-accessor.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 57
+packages/core/test/m3-bitmask-edges.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 79
+packages/core/test/coverage-reactivity-stores.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 267-282
+packages/core/test/m3-cold-migration.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 56
+packages/core/test/m2-unit.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 27
+packages/core/test/coverage-query-rowfilter.test.ts
+  s_16e4c3aefa66e5::t_b272f201592fbe 60
+packages/core/src/component/sidecar.ts
+  s_16e4c3aefa66e5::t_05de440ac613f5 152,154,159-160,164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c1fb236410fb71c3c65dd7a1d6e08940b5a64093",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
