@@ -74,11 +74,25 @@ const RESERVED = /__/
 // miss it (silent `.changed()` divergence). `]=`/`}=` is the LHS-bracket signature; bail on it.
 const DESTRUCTURE_ASSIGN = /[\]}]\s*=(?!=)/
 // A regex literal could spell a real `e.comp.field` that string-rewriting would corrupt. A `/` right after
-// an operator/open-bracket starts a regex (division's `/` follows a value: identifier/`)`/`]`/number), so
-// this flags regex literals without bailing on division.
-const REGEX_LITERAL = /[=(,:[!&|?{;+\-*%<>~^]\s*\//
+// an operator/open-bracket, or at the start of the block or after a nested block, starts a regex
+// (division's `/` follows a value: identifier/`)`/`]`/number), so this flags regex literals without
+// bailing on division.
+const REGEX_LITERAL = /(?:^|[=(,:[!&|?{};+\-*%<>~^])\s*\//
 
 const ASSIGN_OPS = ['>>>=', '<<=', '>>=', '**=', '&&=', '||=', '??=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=']
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/
+
+/**
+ * True when `before` ends with a `++`/`--` that applies to what comes after it. JavaScript reads
+ * `n+++x` as `n++ + x`, and reads a `++` on the same line as the value before it as that value's own.
+ */
+function endsWithPrefixStep(before: string): boolean {
+  const run = /(\+{2,}|-{2,})\s*$/.exec(before)
+  if (run === null || (run[1] as string).length % 2 !== 0) return false
+  const value = /[\p{ID_Continue}$)\]](\s*)$/u.exec(before.slice(0, run.index))
+  return value === null || LINE_BREAK.test(value[1] as string)
+}
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -201,10 +215,12 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
 
     // Write detection: an assignment operator (or pre/post ++/--) on this access marks the component
     // written. Straight-line bodies guarantee the write always runs, so the after-body trackWrite is exact.
-    const rest = block.slice(accessRe.lastIndex).replace(/^\s+/, '')
-    const postInc = rest.startsWith('++') || rest.startsWith('--')
-    const preInc = /(?:\+\+|--)\s*$/.test(block.slice(0, m.index)) // prefix ++/-- (any whitespace)
-    let isWrite = postInc || preInc
+    const tail = block.slice(accessRe.lastIndex)
+    const rest = tail.replace(/^\s+/, '')
+    // After a line break, a `++`/`--` is a prefix of the next statement.
+    const postInc =
+      (rest.startsWith('++') || rest.startsWith('--')) && !LINE_BREAK.test(tail.slice(0, tail.length - rest.length))
+    let isWrite = postInc || endsWithPrefixStep(block.slice(0, m.index))
     if (!isWrite) {
       for (const op of ASSIGN_OPS) {
         if (rest.startsWith(op)) {
