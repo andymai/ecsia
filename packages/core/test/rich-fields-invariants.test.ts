@@ -352,6 +352,49 @@ describe('RF-REMOVE-READ × RF-HYGIENE — same-window respawn at a recycled ind
     expect(rd(world, b, Label)['meta']).toEqual({ n: 2 })
   })
 
+  test('a write to the dying entity is not a change of the entity that reused its index', () => {
+    const Label = defineComponent({ text: 'string' }, { name: 'LabelDyingChange' })
+    const world = createWorld({ components: asComps(Label) })
+    world.observe(onRemove(Label), (ref) => {
+      ;(ref.write(Label) as Record<string, unknown>)['text'] = 'dying'
+    })
+    const changed: number[] = []
+    world.observe(onChange(Label), (ref) => changed.push(ref.handle as number))
+    const drain = (): void => {
+      world.frameReset()
+      world.observerDrain()
+    }
+    const a = world.spawnWith([Label, { text: 'old' }])
+    drain()
+    world.despawn(a)
+    const b = world.spawnWith([Label, { text: 'new' }])
+    expect(world.decodeHandle(b).index).toBe(world.decodeHandle(a).index)
+    world.observerDrain()
+    changed.length = 0
+    drain()
+    expect(changed).toEqual([])
+  })
+
+  test('undefined gives the default back on a dying entity, as on a live one', () => {
+    const Label = defineComponent({ text: field('string', { default: 'unnamed' }) }, { name: 'LabelDyingUndefined' })
+    const world = createWorld({ components: asComps(Label) })
+    const reset = (ref: { write(c: typeof Label): unknown; read(c: typeof Label): unknown }): unknown => {
+      ;(ref.write(Label) as Record<string, unknown>)['text'] = undefined
+      return (ref.read(Label) as Record<string, unknown>)['text']
+    }
+    const a = world.spawnWith([Label, { text: 'old' }])
+    const live = reset(world.entity(a))
+    let dying: unknown
+    world.observe(onRemove(Label), (ref) => {
+      dying = reset(ref)
+    })
+    world.frameReset()
+    world.observerDrain()
+    world.despawn(a)
+    world.observerDrain()
+    expect([live, dying]).toEqual(['unnamed', 'unnamed'])
+  })
+
   test('onAdd reads the NEW tenant value; onRemove reads the OLD tenant value (same drain)', () => {
     const Doc = defineComponent({ title: 'string' }, { name: 'DocRecycle' })
     const world = createWorld({ components: asComps(Doc) })

@@ -24,7 +24,7 @@ function stubWorld(): AccessorWorld {
     handleIndex: (h) => (h as number) & 0x3fffff,
     handleGeneration: () => 0,
     sidecarRead: () => undefined,
-    sidecarWrite: () => {},
+    sidecarWrite: () => true,
   }
 }
 

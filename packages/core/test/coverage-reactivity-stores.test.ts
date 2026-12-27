@@ -264,6 +264,22 @@ describe('ObserverRegistry — an event reaches the observers that were register
     fire(reg, 6)
     expect(fired).toEqual(['late'])
   })
+
+  test('an overflow does not reach the observers that a handler registers while it is delivered', () => {
+    const { reg } = makeRegistry()
+    const fired: string[] = []
+    let registered = false
+    reg.observe(onChange(A), () => {
+      if (registered) return
+      registered = true
+      reg.observe(onChange(A), () => fired.push('same component'))
+      reg.observe(onChange(B), () => fired.push('other component'))
+    })
+    reg.fireAllChangeConservatively([5, 6])
+    expect(fired).toEqual([])
+    reg.fireAllChangeConservatively([7])
+    expect(fired.sort()).toEqual(['other component', 'same component'])
+  })
 })
 
 // --- ObserverCommandBuffer ---------------------------------------------------

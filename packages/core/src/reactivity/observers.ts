@@ -256,13 +256,12 @@ export class ObserverRegistry {
   /**: an overflow forces every change observer to assume worst-case. */
   fireAllChangeConservatively(current: Iterable<number>): void {
     const tick = this.#deps.tick()
-    for (const key of this.#table.keys()) {
-      if (!key.startsWith('change:')) continue
+    // Copied: an observer that a handler adds was not there when the overflow happened.
+    const buckets = [...this.#table].filter(([key]) => key.startsWith('change:')).map(([key, bucket]) => [key, [...bucket]] as const)
+    for (const [key, bucket] of buckets) {
       const componentId = Number(key.slice('change:'.length))
       for (const index of current) {
-        const bucket = this.#table.get(key) as Observer[]
-        for (let i = 0, n = bucket.length; i < n; i++) {
-          const obs = bucket[i] as Observer
+        for (const obs of bucket) {
           if (obs.disposed || obs.dedup.has(index)) continue
           obs.dedup.add(index)
           const ref = this.#deps.eventRefOf(index)

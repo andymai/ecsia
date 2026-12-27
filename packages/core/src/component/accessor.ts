@@ -39,7 +39,7 @@ export interface AccessorWorld {
   // The rich-field seam: getters/setters for sidecar-backed fields delegate here
   // so accessor.ts stays free of any direct sidecar/entity dependency (same discipline as trackWrite).
   sidecarRead(key: SidecarKey, index: number, gen: number): unknown
-  sidecarWrite(key: SidecarKey, index: number, gen: number, value: unknown): void
+  sidecarWrite(key: SidecarKey, index: number, gen: number, value: unknown): boolean
   /** The generation embedded in `handle` — the RF-HYGIENE stamp source. For a live entity this equals
    * the index's live generation; for an observer-window ref bound to a DYING handle it names the dead
    * tenant, so its rich reads hit the pending-clear stash and never alias a same-window re-mint. */
@@ -260,8 +260,9 @@ export function makeAccessorFactory<S extends Schema>(def: ComponentDef<S>): Acc
           const b = this.__binding
           if (b === null) return
           const idx = b.world.handleIndex(this.__eid)
-          b.world.sidecarWrite(key, idx, b.world.handleGeneration(this.__eid), value)
-          b.world.trackWrite(idx, componentId, fieldIndex)
+          if (b.world.sidecarWrite(key, idx, b.world.handleGeneration(this.__eid), value)) {
+            b.world.trackWrite(idx, componentId, fieldIndex)
+          }
         },
       })
     })

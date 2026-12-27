@@ -457,8 +457,11 @@ export function createWorld(options: WorldOptions = {}): World {
     handleIndex: (handle) => handleIndex(handle, handleLayout) as number,
     sidecarRead: (key, index, gen) =>
       sidecar.hasPending() ? sidecar.readForObserver(key, index, gen) : sidecar.read(key, index, gen),
-    sidecarWrite: (key, index, gen, value) =>
-      sidecar.hasPending() ? sidecar.writeForObserver(key, index, gen, value) : sidecar.write(key, index, gen, value),
+    sidecarWrite: (key, index, gen, value) => {
+      if (sidecar.hasPending()) return sidecar.writeForObserver(key, index, gen, value)
+      sidecar.write(key, index, gen, value)
+      return true
+    },
     handleGeneration: (handle) => handleGeneration(handle, handleLayout) as number,
   }
 
