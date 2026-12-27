@@ -148,6 +148,9 @@ export function createReplicationStream(world: World, opts: ReplicationStreamOpt
       sharedSince = tick
       sharedCache = undefined
     }
+    // The baseline carries this flush's values. Without masks for the flush, the field shadow still
+    // holds older ones, and a later write back to such a value would look unchanged.
+    if (fieldMasksTick !== tick) fieldShadow.clear()
   }
   // Field-granular masks over the WORLD's changed rows, computed ONCE per tick against ONE stream-owned
   // shadow and reused by every field-granular view (IM-5 compute-once/mask-per-client). One shared
