@@ -98,6 +98,24 @@ describe('pinned codegen — safety contract', () => {
     expect([...(codegen[0] as Float32Array)]).toEqual([...(interp[0] as Float32Array)])
   })
 
+  test('the factory runs three times for a compiled runner: on the columns, and two times on a scratch copy', () => {
+    const calls: number[] = []
+    ;(globalThis as { __pinnedCalls?: number[] }).__pinnedCalls = calls
+    try {
+      const factory = (vs: readonly Float32Array[], meta: BoundColumnsMeta) => {
+        ;(globalThis as { __pinnedCalls?: number[] }).__pinnedCalls!.push(meta.count)
+        const a = vs[0] as Float32Array
+        return () => {
+          for (let i = 0; i < meta.count; i++) a[i] = a[i]! + 1
+        }
+      }
+      buildPinnedRunner(factory as never, [new Float32Array(8)] as never, { count: 8, strides: [1] }, [1])
+      expect(calls.sort()).toEqual([1, 1, 8])
+    } finally {
+      delete (globalThis as { __pinnedCalls?: number[] }).__pinnedCalls
+    }
+  })
+
   test('a recycled-index / multi-archetype query integrates correctly under codegen', () => {
     const Pos = defineComponent({ x: 'f32' }, { name: 'CgPos3' })
     const Vel = defineComponent({ dx: 'f32' }, { name: 'CgVel3' })
