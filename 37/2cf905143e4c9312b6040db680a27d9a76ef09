@@ -1,0 +1,19 @@
+packages/scheduler/test/compile-in-system.integration.test.ts
+  s_16e4c3aefa66e5::t_b47efe4d3147bc 42,74,112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "372cf905143e4c9312b6040db680a27d9a76ef09",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
