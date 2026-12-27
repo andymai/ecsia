@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.30.5](https://github.com/andymai/ecsia/compare/rollback-v0.30.4...rollback-v0.30.5) (2026-12-27)
+
+
+### Miscellaneous
+
+* **rollback:** Synchronize ecsia versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.5
+    * @ecsia/schema bumped to 0.30.5
+  * devDependencies
+    * @ecsia/relations bumped to 0.30.5
+
 ## [0.30.4](https://github.com/andymai/ecsia/compare/rollback-v0.30.3...rollback-v0.30.4) (2026-12-27)
 
 
