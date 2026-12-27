@@ -168,6 +168,18 @@ describe('prefabs — inheritance chains & override precedence', () => {
     expect(matched.sort()).toEqual([i1 as number, i2 as number].sort())
   })
 
+  it('extends a base at the end of a very long chain of addPair links', () => {
+    const { rel } = makeKit()
+    let base = rel.definePrefab()
+    for (let i = 0; i < 12_000; i++) {
+      const next = rel.definePrefab()
+      rel.addPair(next, rel.IsA, base)
+      base = next
+    }
+    const child = rel.definePrefab({ extends: base })
+    expect([...rel.targetsOf(child, rel.IsA)]).toHaveLength(12_001)
+  })
+
   it('a manually-created IsA cycle terminates the ancestor walk (visited set) with a dev warn', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {

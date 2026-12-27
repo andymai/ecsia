@@ -1101,23 +1101,24 @@ export function createRelations(world: World): RelationsApi {
     const out: number[] = [startIdx]
     const visited = new Set<number>([startIdx])
     const onPath = new Set<number>([startIdx])
-    const visit = (idx: number): void => {
-      for (const tIdx of isaTargetIndicesOf(idx)) {
-        if (onPath.has(tIdx)) {
-          if (IS_DEV) {
-            console.warn('[ecsia] prefab: IsA cycle detected while collecting the ancestor set — the revisited edge is skipped')
-          }
-          continue
+    // An explicit stack: a chain of thousands of addPair links would overflow the call stack.
+    const path = [{ idx: startIdx, targets: isaTargetIndicesOf(startIdx), next: 0 }]
+    for (let top = path.at(-1); top !== undefined; top = path.at(-1)) {
+      const tIdx = top.targets[top.next++]
+      if (tIdx === undefined) {
+        onPath.delete(top.idx)
+        path.pop()
+      } else if (onPath.has(tIdx)) {
+        if (IS_DEV) {
+          console.warn('[ecsia] prefab: IsA cycle detected while collecting the ancestor set — the revisited edge is skipped')
         }
-        if (visited.has(tIdx)) continue
+      } else if (!visited.has(tIdx)) {
         visited.add(tIdx)
         out.push(tIdx)
         onPath.add(tIdx)
-        visit(tIdx)
-        onPath.delete(tIdx)
+        path.push({ idx: tIdx, targets: isaTargetIndicesOf(tIdx), next: 0 })
       }
     }
-    visit(startIdx)
     return out
   }
 
