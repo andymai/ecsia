@@ -58,6 +58,11 @@ interface Observer {
 export function onAdd(...components: ComponentDef<Schema>[]): ComponentObserverTerm {
   return { kind: 'add', components }
 }
+/**
+ * Fires when one of `components` is removed from an entity, and when an entity that holds one is
+ * despawned. For a despawned entity the handler reads the last values. A write to it is visible
+ * only until the drain ends, and is then lost.
+ */
 export function onRemove(...components: ComponentDef<Schema>[]): ComponentObserverTerm {
   return { kind: 'remove', components }
 }

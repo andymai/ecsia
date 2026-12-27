@@ -120,6 +120,29 @@ describe('numeric observer-window reads — generation-aware, dying-tenant corre
     expect(saw).toBe(11)
   })
 
+  test('a write to a dying entity lasts until the end of the drain, then it is lost', () => {
+    const { world, Pos } = rig()
+    const seen: number[] = []
+    world.observe(onRemove(Pos), (ref) => {
+      ;(ref.write(Pos) as { x: number }).x = 99
+      seen.push((ref.read(Pos) as { x: number }).x)
+    })
+    const t1 = world.spawnWith([Pos, { x: 11 }])
+    const t2 = world.spawnWith([Pos, { x: 22 }])
+    world.frameReset()
+    world.observerDrain()
+    world.frameReset()
+    world.despawn(t1)
+    const t3 = world.spawnWith([Pos, { x: 33 }])
+    expect(world.decodeHandle(t3).index).toBe(world.decodeHandle(t1).index)
+    world.observerDrain()
+
+    expect(seen).toEqual([99])
+    expect((world.entity(t2).read(Pos) as { x: number }).x).toBe(22)
+    expect((world.entity(t3).read(Pos) as { x: number }).x).toBe(33)
+    expect((world.entity(world.spawnWith([Pos, {}])).read(Pos) as { x: number }).x).toBe(0)
+  })
+
   test('held rows are excluded from iteration MID-window (the [0,count) invariant snapshot relies on)', () => {
     const { world, Pos } = rig()
     world.observe(onRemove(Pos), () => {})

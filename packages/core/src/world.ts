@@ -346,7 +346,9 @@ export interface World {
   /**
    * Register a deferred observer. Fires ONLY at the serial observer slot
    * (observerDrain), NEVER synchronously mid-system. Mutations inside the handler stage to the
-   * command buffer and apply at the next serial flush ( re-entrancy safety).
+   * command buffer and apply at the next serial flush ( re-entrancy safety). A handler can
+   * dispose any observer, its own included. An observer that a handler registers starts with the
+   * next event.
    */
   observe(term: ObserverTerm, handler: ObserverHandler): ObserverHandle
 
