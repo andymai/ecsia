@@ -94,8 +94,9 @@ interface TopicRuntime {
    */
   readonly cursors: Map<string, number>
   /**
-   * Worker-visible mirrors: the hdr region carries [tail, head, baseSeq]; the cursors region carries
-   * one u32 sequence per assigned reader slot. Main-thread-written at serial slots only.
+   * Worker-visible mirrors: the hdr region carries [headRel, baseRel] (see {@link TOPIC_HDR_HEAD_REL});
+   * the cursors region carries one tail-relative u32 per assigned reader slot. Main-thread-written at
+   * serial slots only.
    */
   readonly hdrRegion: Region<Uint32Array>
   readonly cursorsRegion: Region<Uint32Array>
@@ -361,7 +362,7 @@ export class Topics {
   /**
    * After every serial-slot mutation of a SHARED (worker-visible) topic: fold any spill into the
    * ring — a worker consumer reads ONLY the SAB ring, so the retained stream must live there in its
-   * entirety before the next wave dispatches — then publish [tail, head, baseSeq] to the hdr region.
+   * entirety before the next wave dispatches — then publish [headRel, baseRel] to the hdr region.
    * A re-back past the ring's reservation is journaled (buffers.rebackRegion), so the pool's
    * TopicRingGrown notice re-wraps worker views at the wave fence. Plain-AB (single-thread) worlds
    * skip the fold: the spill stays until the frame reset, exactly the pre-worker behavior.

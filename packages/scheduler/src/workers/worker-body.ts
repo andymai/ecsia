@@ -186,7 +186,7 @@ export async function runWorkerBody(boot: WorkerBootstrap, bundle: WorkerKernels
 
   // ---- worker-side topic consume ----------------------------------------------------------------
   // A consumer system's kernel iterates the topic's SAB canonical ring directly: the stream is
-  // mutated only at serial slots, so [tail, head, baseSeq] (the hdr region) and the ring rows are
+  // mutated only at serial slots, so [headRel, baseRel] (the hdr region) and the ring rows are
   // frozen for the wave. The (system, topic) cursor lives in the topic's SAB cursor table, OWNED by
   // the main thread — the worker reads its slot at consume entry and reports its advance back as an
   // OP_CONSUMED record, replayed at the serial flush. The record is appended before the first yield
