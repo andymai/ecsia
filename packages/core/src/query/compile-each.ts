@@ -215,12 +215,18 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
 
     // Write detection: an assignment operator (or pre/post ++/--) on this access marks the component
     // written. Straight-line bodies guarantee the write always runs, so the after-body trackWrite is exact.
-    const tail = block.slice(accessRe.lastIndex)
+    let head = block.slice(0, m.index)
+    let tail = block.slice(accessRe.lastIndex)
+    // `(e.pos.x) = 1` and `++(e.pos.x)` write too: look past the parentheses around the access.
+    while (/\(\s*$/.test(head) && /^\s*\)/.test(tail)) {
+      head = head.replace(/\(\s*$/, '')
+      tail = tail.replace(/^\s*\)/, '')
+    }
     const rest = tail.replace(/^\s+/, '')
     // After a line break, a `++`/`--` is a prefix of the next statement.
     const postInc =
       (rest.startsWith('++') || rest.startsWith('--')) && !LINE_BREAK.test(tail.slice(0, tail.length - rest.length))
-    let isWrite = postInc || endsWithPrefixStep(block.slice(0, m.index))
+    let isWrite = postInc || endsWithPrefixStep(head)
     if (!isWrite) {
       for (const op of ASSIGN_OPS) {
         if (rest.startsWith(op)) {

@@ -158,6 +158,19 @@ describe('compile() — reactivity preserved', () => {
     expect(count(true)).toBe(2) // compiled path
   })
 
+  test('.changed() sees a compiled write to a field in parentheses', () => {
+    const { world, Position, Velocity, spawn } = makeWorld()
+    spawn(0, 0, 1, 1)
+    const writer = world.query(write(Position), read(Velocity))
+    const changed = writer.changed(Position) as unknown as { eachChanged(fn: (e: El) => void): void }
+    world.frameReset()
+    const body = new Function('return (e) => { (e.position.x) = e.velocity.dx }')() as (e: El) => void
+    ;(writer as unknown as Compilable).compile(body)()
+    const seen: number[] = []
+    changed.eachChanged((e) => seen.push(e.position.x))
+    expect(seen).toEqual([1])
+  })
+
   test('no .changed consumer ⇒ writes still land (gate is transparent)', () => {
     const { world, Position, Velocity, spawn } = makeWorld()
     spawn(5, 0, 10, 0)
@@ -322,7 +335,11 @@ describe('analyzeEachBody — transform unit', () => {
     'let n = 1; n = n + ++e.velocity.dx',
     'let n = 1; n = n - --\n e.velocity.dx',
     'let n = e.velocity.dy; n = -++e.velocity.dx',
-  ])('a ++ or -- on the component marks it as written: %j', (block) => {
+    '(e.velocity.dx) = 1',
+    '((e.velocity.dx)) += 1',
+    '(e.velocity.dx)++',
+    '--(e.velocity.dx)',
+  ])('a write to the component marks it as written: %j', (block) => {
     expect(analyzeEachBody(fromText(block), deps as never)!.writtenIds).toEqual([1])
   })
 
