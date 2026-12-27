@@ -58,6 +58,7 @@ function harness(componentCount: number): Harness {
       tracking: { active: false },
       sidecarRead: () => undefined,
       sidecarWrite: () => {},
+      isDying: () => false,
       handleGeneration: () => 0,
     },
   })

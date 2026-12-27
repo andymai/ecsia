@@ -6,7 +6,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { onAdd, onRemove, onChange } from '@ecsia/core'
 import { Buffers, ChangeVersionStore, ObserverRegistry, probeCapabilities } from '../src/internal.js'
-import type { ComponentDef, ComponentId, Schema } from '@ecsia/core'
+import type { ComponentDef, ComponentId, ObserverHandle, ObserverTerm, Schema } from '@ecsia/core'
 import { ObserverCommandBuffer } from '../src/reactivity/observer-commands.js'
 import type { ObserverCommandApply } from '../src/reactivity/observer-commands.js'
 import type { EntityRef } from '../src/entity/index.js'
@@ -190,6 +190,95 @@ describe('ObserverRegistry — change dedup, conservative fan-out, dispose (line
     reg.observe(onRemove(A), () => {})
     expect(reg.hasKindFor('add', 1)).toBe(false)
     expect(reg.hasKindFor('remove', 1)).toBe(true)
+  })
+})
+
+describe('ObserverRegistry — an event reaches the observers that were registered when it started', () => {
+  const DISPATCH_PATHS: readonly {
+    name: string
+    term: ObserverTerm
+    fire: (reg: ObserverRegistry, index: number) => void
+  }[] = [
+    { name: 'add', term: onAdd(A), fire: (reg, i) => reg.dispatchStructural('add', i, 1) },
+    { name: 'remove', term: onRemove(A), fire: (reg, i) => reg.dispatchStructural('remove', i, 1) },
+    { name: 'change', term: onChange(A), fire: (reg, i) => reg.dispatchChange(i, 1) },
+    { name: 'conservative change', term: onChange(A), fire: (reg, i) => reg.fireAllChangeConservatively([i]) },
+    { name: 'pair-add', term: { kind: 'pair-add', relationId: 3 }, fire: (reg, i) => reg.dispatchPair('pair-add', i, 3, 70) },
+    { name: 'pair-remove', term: { kind: 'pair-remove', relationId: 3 }, fire: (reg, i) => reg.dispatchPair('pair-remove', i, 3, 70) },
+  ]
+
+  test.each(DISPATCH_PATHS)('$name: an observer that disposes itself does not hide the event from the next one', ({ term, fire }) => {
+    const { reg } = makeRegistry()
+    const fired: string[] = []
+    const once = reg.observe(term, () => {
+      fired.push('once')
+      once.dispose()
+    })
+    reg.observe(term, () => fired.push('second'))
+    reg.observe(term, () => fired.push('third'))
+    fire(reg, 5)
+    expect(fired).toEqual(['once', 'second', 'third'])
+    fire(reg, 6)
+    expect(fired).toEqual(['once', 'second', 'third', 'second', 'third'])
+  })
+
+  test.each(DISPATCH_PATHS)('$name: an observer that an earlier handler disposes does not fire', ({ term, fire }) => {
+    const { reg } = makeRegistry()
+    const fired: string[] = []
+    reg.observe(term, () => {
+      fired.push('first')
+      second.dispose()
+    })
+    const second = reg.observe(term, () => fired.push('second'))
+    reg.observe(term, () => fired.push('third'))
+    fire(reg, 5)
+    expect(fired).toEqual(['first', 'third'])
+  })
+
+  test.each(DISPATCH_PATHS)('$name: a handler that registers its replacement and disposes itself gets one call for each event', ({ term, fire }) => {
+    const { reg } = makeRegistry()
+    const fired: string[] = []
+    const rearm = (n: number): void => {
+      const h = reg.observe(term, () => {
+        fired.push(`arm${n}`)
+        rearm(n + 1)
+        h.dispose()
+      })
+    }
+    rearm(0)
+    fire(reg, 5)
+    expect(fired).toEqual(['arm0'])
+    fire(reg, 6)
+    expect(fired).toEqual(['arm0', 'arm1'])
+  })
+
+  test.each(DISPATCH_PATHS)('$name: an observer that a handler registers starts with the next event', ({ term, fire }) => {
+    const { reg } = makeRegistry()
+    const fired: string[] = []
+    let late: ObserverHandle | undefined
+    reg.observe(term, () => {
+      late ??= reg.observe(term, () => fired.push('late'))
+    })
+    fire(reg, 5)
+    expect(fired).toEqual([])
+    fire(reg, 6)
+    expect(fired).toEqual(['late'])
+  })
+
+  test('an overflow does not reach the observers that a handler registers while it is delivered', () => {
+    const { reg } = makeRegistry()
+    const fired: string[] = []
+    let registered = false
+    reg.observe(onChange(A), () => {
+      if (registered) return
+      registered = true
+      reg.observe(onChange(A), () => fired.push('same component'))
+      reg.observe(onChange(B), () => fired.push('other component'))
+    })
+    reg.fireAllChangeConservatively([5, 6])
+    expect(fired).toEqual([])
+    reg.fireAllChangeConservatively([7])
+    expect(fired.sort()).toEqual(['other component', 'same component'])
   })
 })
 

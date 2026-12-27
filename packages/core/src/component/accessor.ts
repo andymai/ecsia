@@ -28,6 +28,9 @@ import type { RichKind, SidecarKey } from './sidecar.js'
 // no-op stub until; the call SITE is present and correct.
 export interface AccessorWorld {
   trackWrite(index: number, componentId: ComponentId, fieldIndex?: number): void
+  /** Whether `handle` names an entity that is gone and that an observer drain still shows. A write to it
+   * is not a change: its index can already belong to a live entity. */
+  isDying(handle: EntityHandle): boolean
   handleIndex(handle: EntityHandle): number
   // Shared single-bit "any write consumer exists" cell (recomputed on flavor/observer/changeVersion
   // (de)registration, NEVER per write). When `active` is false the entire trackWrite chain is provably
@@ -200,6 +203,7 @@ export function makeAccessorFactory<S extends Schema>(def: ComponentDef<S>): Acc
         // Fast-out: no write consumer ⇒ trackWrite is a no-op anyway, so skip the handleIndex decode
         // and the two closure hops entirely ( write-path gate). See AccessorWorld.tracking.
         if (!b.world.tracking.active) return
+        if (b.world.isDying(self.__eid)) return
         if (withField) b.world.trackWrite(b.world.handleIndex(self.__eid), componentId, fieldIndex)
         else b.world.trackWrite(b.world.handleIndex(self.__eid), componentId)
       }
@@ -261,7 +265,7 @@ export function makeAccessorFactory<S extends Schema>(def: ComponentDef<S>): Acc
           if (b === null) return
           const idx = b.world.handleIndex(this.__eid)
           b.world.sidecarWrite(key, idx, b.world.handleGeneration(this.__eid), value)
-          b.world.trackWrite(idx, componentId, fieldIndex)
+          if (!b.world.isDying(this.__eid)) b.world.trackWrite(idx, componentId, fieldIndex)
         },
       })
     })

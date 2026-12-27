@@ -20,6 +20,7 @@ function stubWorld(): AccessorWorld {
     handleGeneration: () => 0,
     sidecarRead: () => undefined,
     sidecarWrite: () => {},
+    isDying: () => false,
   }
 }
 
@@ -145,6 +146,7 @@ describe('makeAccessorFactory — guards + vec setter + whole-instance rebind (a
       handleGeneration: () => 0,
       sidecarRead: () => undefined,
       sidecarWrite: () => {},
+      isDying: () => false,
     }
     const Vel = defineComponent({ v: vec('f32', 3) }, { name: 'c17' }) as ComponentDef<Schema>
     new ComponentRegistry().register([Vel])

@@ -49,6 +49,7 @@ function makeStore(componentCount: number, maxHotArchetypes = 1 << 20): {
       tracking: { active: false },
       sidecarRead: () => undefined,
       sidecarWrite: () => {},
+      isDying: () => false,
       handleGeneration: () => 0,
     },
   })

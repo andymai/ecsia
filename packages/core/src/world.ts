@@ -346,7 +346,9 @@ export interface World {
   /**
    * Register a deferred observer. Fires ONLY at the serial observer slot
    * (observerDrain), NEVER synchronously mid-system. Mutations inside the handler stage to the
-   * command buffer and apply at the next serial flush ( re-entrancy safety).
+   * command buffer and apply at the next serial flush ( re-entrancy safety). A handler can
+   * dispose any observer, its own included. An observer that a handler registers starts with the
+   * next event.
    */
   observe(term: ObserverTerm, handler: ObserverHandler): ObserverHandle
 
@@ -446,16 +448,28 @@ export function createWorld(options: WorldOptions = {}): World {
   // During an observer drain the rich getter must read the DYING entity's value (RF-REMOVE-READ); the
   // sidecar disambiguates via its generation-stamped pending-clear table, so route reads through
   // readForObserver while a pending window is open and through the generation-guarded read otherwise.
+  // A live entity can have the handle of a dead tenant: always with generationBits: 0, and else after
+  // the generation wraps. Before the drain the live entity wins, and while handlers run the dying one
+  // does.
   // Reads/writes are keyed by the BOUND handle's generation (not the index's live generation) so a
   // remove-event ref bound to the dying handle reaches its own tenant's stash while a same-window
   // re-mint at the index reads/writes its own slot.
+  const readsDyingTenant = (index: number, gen: number): boolean =>
+    sidecar.hasPending() &&
+    (observerCommands.deferring || !entities.isAlive(makeHandle(index, gen, handleLayout)))
   const accessorWorld: AccessorWorld = {
     trackWrite,
+    isDying: (handle) => {
+      const index = handleIndex(handle, handleLayout) as number
+      const gen = handleGeneration(handle, handleLayout) as number
+      return readsDyingTenant(index, gen) && sidecar.isDying(index, gen)
+    },
     tracking,
     handleIndex: (handle) => handleIndex(handle, handleLayout) as number,
     sidecarRead: (key, index, gen) =>
-      sidecar.hasPending() ? sidecar.readForObserver(key, index, gen) : sidecar.read(key, index, gen),
-    sidecarWrite: (key, index, gen, value) => sidecar.write(key, index, gen, value),
+      readsDyingTenant(index, gen) ? sidecar.readForObserver(key, index, gen) : sidecar.read(key, index, gen),
+    sidecarWrite: (key, index, gen, value) =>
+      readsDyingTenant(index, gen) ? sidecar.writeForObserver(key, index, gen, value) : sidecar.write(key, index, gen, value),
     handleGeneration: (handle) => handleGeneration(handle, handleLayout) as number,
   }
 
@@ -661,10 +675,11 @@ export function createWorld(options: WorldOptions = {}): World {
     resolveWrite: (handle, archetypeId, row, def, lenient) =>
       divertWrite(handle, def, lenient) ?? storage.resolveWrite(handle, archetypeId, row, def, lenient),
   }
-  function divertTarget(handle: EntityHandle, def: unknown, lenient: boolean | undefined): { archId: number; row: number } | null {
-    if (lenient !== true || !sidecar.hasPending()) return null
+  function divertTarget(handle: EntityHandle, def: unknown, lenient: boolean | undefined): { readonly archId: number; readonly row: number } | null {
+    if (lenient !== true) return null
     const index = handleIndexOf(handle as number)
     const gen = handleGeneration(handle, handleLayout) as number
+    if (!readsDyingTenant(index, gen)) return null
     const loc = sidecar.locationForObserver(index, gen)
     if (loc === undefined) return null
     const arch = storage.archetypes.byId[loc.archId] as { cold?: boolean; signature: ArrayLike<number>; rows: ArrayLike<number> } | undefined

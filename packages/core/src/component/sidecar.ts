@@ -147,6 +147,31 @@ export class SidecarStore {
   }
 
   /**
+   * Observer-window write, the twin of {@link readForObserver}: a dying tenant's write goes to its
+   * stash and is dropped with it at flushPending. The live slot at `index` can already belong to a
+   * same-window re-mint.
+   */
+  writeForObserver(key: SidecarKey, index: number, gen: number, value: unknown): void {
+    const list = this.#pending.get(index)
+    if (list !== undefined) {
+      for (const pend of list) {
+        if (pend.gen !== gen) continue
+        if (pend.values.has(key)) pend.values.set(key, value === undefined ? this.#cols.get(key)?.def : value)
+        return
+      }
+    }
+    this.write(key, index, gen, value)
+  }
+
+  /** Whether generation `gen` of `index` is a dying tenant of the open observer window. */
+  isDying(index: number, gen: number): boolean {
+    const list = this.#pending.get(index)
+    if (list === undefined) return false
+    for (const pend of list) if (pend.gen === gen) return true
+    return false
+  }
+
+  /**
    * The generation of the OLDEST un-superseded dying tenant stashed at `index`, or undefined. While
    * the drain cursor is inside a stashed tenant's lifetime (its events, up to the Create that
    * re-minted the index), this is that tenant's generation — the observer dispatch binds the events'
@@ -263,11 +288,11 @@ export class SidecarStore {
    * resolver shim consults this for a dead-tenant ref before resolving through the live records that
    * a same-window re-mint has overwritten. Mirrors readForObserver's gen match.
    */
-  locationForObserver(index: number, gen: number): { archId: number; row: number } | undefined {
+  locationForObserver(index: number, gen: number): { readonly archId: number; readonly row: number } | undefined {
     const list = this.#pending.get(index)
     if (list === undefined) return undefined
     for (const pend of list) {
-      if (pend.gen === gen && pend.archId !== -1) return { archId: pend.archId, row: pend.row }
+      if (pend.gen === gen && pend.archId !== -1) return pend
     }
     return undefined
   }

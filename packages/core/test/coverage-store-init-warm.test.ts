@@ -51,6 +51,7 @@ function storeKit(componentCount: number, maxHotArchetypes: number): {
       tracking: { active: false },
       sidecarRead: () => undefined,
       sidecarWrite: () => {},
+      isDying: () => false,
       handleGeneration: () => 0,
     },
   })

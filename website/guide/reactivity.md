@@ -38,6 +38,12 @@ sub.dispose() // unsubscribe
 
 `onAdd(C)` / `onChange(C)` build the add/change variants the same way.
 
+In an `onRemove` handler, a despawned entity still has its last values, so you can read them.
+Do not write to it: the entity is gone, and the write is lost when the handlers finish.
+
+A handler can call `dispose()` on its own observer to run only once. The other observers still
+get the event. An observer that you register inside a handler starts with the next event.
+
 ### Handlers fire at a deferred serial slot
 
 Observer handlers never run in the middle of a system — not even when systems run on worker

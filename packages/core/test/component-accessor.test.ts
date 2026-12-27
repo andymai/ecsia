@@ -55,6 +55,7 @@ function stubWorld(): AccessorWorld & { calls: Array<[number, number, number | u
     handleGeneration: () => 0,
     sidecarRead: () => undefined,
     sidecarWrite: () => {},
+    isDying: () => false,
     // A live consumer is "present" for these spy tests so the setter's fast-out does not skip the
     // trackWrite call site under test.
     tracking: { active: true },

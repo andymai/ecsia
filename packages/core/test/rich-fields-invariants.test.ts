@@ -326,6 +326,121 @@ describe('RF-REMOVE-READ — onRemove reads the dying value; gone next frame', (
 // still reads the OLD value — both directions, in one drain.
 // ===========================================================================
 describe('RF-REMOVE-READ × RF-HYGIENE — same-window respawn at a recycled index', () => {
+  test('a write to the dying entity in onRemove does not reach the entity that reused its index', () => {
+    const Label = defineComponent({ text: 'string', meta: object<{ n: number }>() }, { name: 'LabelDyingWrite' })
+    const world = createWorld({ components: asComps(Label) })
+    const seen: unknown[] = []
+    world.observe(onRemove(Label), (ref) => {
+      const w = ref.write(Label) as Record<string, unknown>
+      w['text'] = 'dying'
+      w['meta'] = { n: 9 }
+      const r = ref.read(Label) as Record<string, unknown>
+      seen.push([r['text'], r['meta']])
+    })
+    const a = world.spawnWith([Label, { text: 'old', meta: { n: 1 } }])
+    world.frameReset()
+    world.observerDrain()
+
+    world.frameReset()
+    world.despawn(a)
+    const b = world.spawnWith([Label, { text: 'new', meta: { n: 2 } }])
+    expect(world.decodeHandle(b).index).toBe(world.decodeHandle(a).index)
+    world.observerDrain()
+
+    expect(seen).toEqual([['dying', { n: 9 }]])
+    expect(rd(world, b, Label)['text']).toBe('new')
+    expect(rd(world, b, Label)['meta']).toEqual({ n: 2 })
+  })
+
+  test('a write to the dying entity is not a change of the entity that reused its index', () => {
+    const Label = defineComponent({ text: 'string' }, { name: 'LabelDyingChange' })
+    const world = createWorld({ components: asComps(Label) })
+    world.observe(onRemove(Label), (ref) => {
+      ;(ref.write(Label) as Record<string, unknown>)['text'] = 'dying'
+    })
+    const changed: number[] = []
+    world.observe(onChange(Label), (ref) => changed.push(ref.handle as number))
+    const drain = (): void => {
+      world.frameReset()
+      world.observerDrain()
+    }
+    const a = world.spawnWith([Label, { text: 'old' }])
+    drain()
+    world.despawn(a)
+    const b = world.spawnWith([Label, { text: 'new' }])
+    expect(world.decodeHandle(b).index).toBe(world.decodeHandle(a).index)
+    world.observerDrain()
+    changed.length = 0
+    drain()
+    expect(changed).toEqual([])
+  })
+
+  test('an entity that reused an index before the drain keeps its own values when handles have no generation', () => {
+    const Label = defineComponent({ text: 'string' }, { name: 'LabelNoGeneration' })
+    const world = createWorld({ components: asComps(Label), generationBits: 0 })
+    const removed: unknown[] = []
+    world.observe(onRemove(Label), (ref) => removed.push((ref.read(Label) as Record<string, unknown>)['text']))
+    const changed: unknown[] = []
+    world.observe(onChange(Label), (ref) => changed.push((ref.read(Label) as Record<string, unknown>)['text']))
+    world.despawn(world.spawnWith([Label, { text: 'old' }]))
+    const reused = world.spawnWith([Label, { text: 'new' }])
+    expect(rd(world, reused, Label)['text']).toBe('new')
+    ;(world.entity(reused).write(Label) as Record<string, unknown>)['text'] = 'written'
+    expect(rd(world, reused, Label)['text']).toBe('written')
+    world.observerDrain()
+    expect(rd(world, reused, Label)['text']).toBe('written')
+    expect({ removed, changed }).toEqual({ removed: ['old'], changed: ['written'] })
+  })
+
+  test('an entity keeps its own values when the generation wraps to the one of a despawned entity', () => {
+    const Label = defineComponent({ text: 'string', size: 'f32' }, { name: 'LabelWrap' })
+    const world = createWorld({ components: asComps(Label), generationBits: 2 })
+    const removed: unknown[] = []
+    world.observe(onRemove(Label), (ref) => removed.push((ref.read(Label) as Record<string, unknown>)['text']))
+    const first = world.spawnWith([Label, { text: 'old 0', size: 0 }])
+    world.despawn(first)
+    for (let i = 1; i < 4; i++) world.despawn(world.spawnWith([Label, { text: `old ${i}`, size: i }]))
+    const live = world.spawnWith([Label, { text: 'new', size: 9 }])
+    expect(live).toBe(first)
+    ;(world.entity(live).write(Label) as Record<string, unknown>)['text'] = 'written'
+    const lenient = (world.entity(live, { lenient: true }) as unknown as { read(c: unknown): Record<string, unknown> }).read(Label)
+    expect({ text: lenient['text'], size: lenient['size'] }).toEqual({ text: 'written', size: 9 })
+    world.observerDrain()
+    expect(rd(world, live, Label)['text']).toBe('written')
+    expect(removed).toEqual(['old 0', 'old 1', 'old 2', 'old 3'])
+  })
+
+  test.each([0, 2, undefined])('a lenient ref reads the last values of a despawned entity until the drain (generationBits: %s)', (generationBits) => {
+    const Label = defineComponent({ text: 'string', size: 'f32' }, { name: 'LabelLenient' })
+    const world = createWorld({ components: asComps(Label), ...(generationBits === undefined ? {} : { generationBits }) })
+    world.observe(onRemove(Label), () => {})
+    const gone = world.spawnWith([Label, { text: 'old', size: 2 }])
+    world.despawn(gone)
+    const last = (world.entity(gone, { lenient: true }) as unknown as { read(c: unknown): Record<string, unknown> }).read(Label)
+    expect({ text: last['text'], size: last['size'] }).toEqual({ text: 'old', size: 2 })
+    world.observerDrain()
+  })
+
+  test('undefined gives the default back on a dying entity, as on a live one', () => {
+    const Label = defineComponent({ text: field('string', { default: 'unnamed' }) }, { name: 'LabelDyingUndefined' })
+    const world = createWorld({ components: asComps(Label) })
+    const reset = (ref: { write(c: typeof Label): unknown; read(c: typeof Label): unknown }): unknown => {
+      ;(ref.write(Label) as Record<string, unknown>)['text'] = undefined
+      return (ref.read(Label) as Record<string, unknown>)['text']
+    }
+    const a = world.spawnWith([Label, { text: 'old' }])
+    const live = reset(world.entity(a))
+    let dying: unknown
+    world.observe(onRemove(Label), (ref) => {
+      dying = reset(ref)
+    })
+    world.frameReset()
+    world.observerDrain()
+    world.despawn(a)
+    world.observerDrain()
+    expect([live, dying]).toEqual(['unnamed', 'unnamed'])
+  })
+
   test('onAdd reads the NEW tenant value; onRemove reads the OLD tenant value (same drain)', () => {
     const Doc = defineComponent({ title: 'string' }, { name: 'DocRecycle' })
     const world = createWorld({ components: asComps(Doc) })

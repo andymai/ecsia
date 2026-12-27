@@ -190,6 +190,32 @@ describe(': an observer-issued write is deferred to the NEXT drain', () => {
   })
 })
 
+describe('a one-shot observer that disposes itself in its handler', () => {
+  test.each([
+    { kind: 'add', term: onAdd },
+    { kind: 'remove', term: onRemove },
+    { kind: 'change', term: onChange },
+  ])('$kind: the observer registered after it still gets the event', ({ kind, term }) => {
+    const { world, Position } = makeKit()
+    const seen: string[] = []
+    const e = kind === 'add' ? undefined : world.spawnWith(Position)
+    world.frameReset()
+    world.observerDrain()
+    const once = world.observe(term(Position), () => {
+      seen.push('once')
+      once.dispose()
+    })
+    world.observe(term(Position), () => seen.push('second'))
+    world.frameReset()
+
+    if (e === undefined) world.spawnWith(Position)
+    else if (kind === 'remove') world.despawn(e)
+    else (world.entity(e).write(Position) as { x: number }).x = 7
+    world.observerDrain()
+    expect(seen).toEqual(['once', 'second'])
+  })
+})
+
 describe('— onChange fires once per coalesced net change', () => {
   test('N writes to the same component in one frame fire onChange exactly once', () => {
     const { world, Position } = makeKit()
