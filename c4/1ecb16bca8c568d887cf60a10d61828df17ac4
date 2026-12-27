@@ -1,0 +1,23 @@
+packages/serialization/src/delta.ts
+  s_16e4c3aefa66e5::t_5730cccd877498 124-127,163,178,386-387,391-392,395-398,401
+packages/serialization/src/replication.ts
+  s_16e4c3aefa66e5::t_644cd3647338ad 166
+packages/serialization/test/epsilon-shadow-identity.test.ts
+  s_16e4c3aefa66e5::t_f44d7a6b3c77c8 77,94,143-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c41ecb16bca8c568d887cf60a10d61828df17ac4",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
