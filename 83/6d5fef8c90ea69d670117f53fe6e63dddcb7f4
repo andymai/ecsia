@@ -1,0 +1,25 @@
+packages/core/src/reactivity/observers.ts
+  s_16e4c3aefa66e5::t_3c03c8ce1c3c7f 61-65
+packages/core/src/world.ts
+  s_16e4c3aefa66e5::t_0daa33131a2f57 349-351
+packages/core/test/numeric-observer-window.test.ts
+  s_16e4c3aefa66e5::t_7e54bb54a30dc9 123-145
+website/guide/reactivity.md
+  s_16e4c3aefa66e5::t_0e21536f63097a 41-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "836d5fef8c90ea69d670117f53fe6e63dddcb7f4",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
