@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.30.4](https://github.com/andymai/ecsia/compare/three-v0.30.3...three-v0.30.4) (2026-12-27)
+
+
+### Miscellaneous
+
+* **three:** Synchronize ecsia versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.4
+    * @ecsia/schema bumped to 0.30.4
+  * devDependencies
+    * @ecsia/scheduler bumped to 0.30.4
+
 ## [0.30.3](https://github.com/andymai/ecsia/compare/three-v0.30.2...three-v0.30.3) (2026-12-26)
 
 
