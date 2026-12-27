@@ -185,6 +185,23 @@ describe('prefabs — inheritance chains & override precedence', () => {
     }
   })
 
+  it('a prefab that extends a re-parented base records the same ancestors as an instance of that base', () => {
+    const { rel, Health } = makeKit()
+    const root = rel.definePrefab([Health, { hp: 1 }])
+    const mid = rel.definePrefab({ extends: root })
+    const base = rel.definePrefab([Health, { hp: 2 }])
+    rel.addPair(base, rel.IsA, mid) // records only the direct pair, not mid's own ancestor
+
+    const child = rel.definePrefab({ extends: base })
+    const instance = rel.spawnFrom(base)
+    const childInstance = rel.spawnFrom(child)
+    for (const e of [child, instance, childInstance]) {
+      expect(new Set(rel.targetsOf(e, rel.IsA))).toEqual(
+        new Set(e === childInstance ? [child, base, mid, root] : [base, mid, root]),
+      )
+    }
+  })
+
   it('re-parenting: addPair(B, IsA, A) after instances exist affects FUTURE spawns only', () => {
     const { world, rel, Health } = makeKit()
     const a = rel.definePrefab([Health, { hp: 1 }])
