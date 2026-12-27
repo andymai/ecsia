@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.30.6](https://github.com/andymai/ecsia/compare/scheduler-v0.30.5...scheduler-v0.30.6) (2026-12-27)
+
+
+### Miscellaneous
+
+* **scheduler:** Synchronize ecsia versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.6
+    * @ecsia/schema bumped to 0.30.6
+  * devDependencies
+    * @ecsia/relations bumped to 0.30.6
+
 ## [0.30.5](https://github.com/andymai/ecsia/compare/scheduler-v0.30.4...scheduler-v0.30.5) (2026-12-27)
 
 

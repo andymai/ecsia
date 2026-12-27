@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.6](https://github.com/andymai/ecsia/compare/schema-v0.30.5...schema-v0.30.6) (2026-12-27)
+
+
+### Miscellaneous
+
+* **schema:** Synchronize ecsia versions
+
 ## [0.30.5](https://github.com/andymai/ecsia/compare/schema-v0.30.4...schema-v0.30.5) (2026-12-27)
 
 
