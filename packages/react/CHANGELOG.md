@@ -837,7 +837,7 @@
     * @ecsia/core bumped to 0.7.1
     * @ecsia/schema bumped to 0.7.1
 
-## [0.7.0](https://github.com/andymai/ecsia/compare/react-v0.6.0...react-v0.7.0) (2026-06-06)
+## [0.7.0](https://github.com/andymai/ecsia/releases/tag/react-v0.7.0) (2026-06-06)
 
 
 ### Features

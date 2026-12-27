@@ -151,7 +151,7 @@
     * @ecsia/core bumped to 0.25.0
     * @ecsia/schema bumped to 0.25.0
 
-## [0.24.0](https://github.com/andymai/ecsia/compare/rollback-v0.23.0...rollback-v0.24.0) (2026-07-22)
+## [0.24.0](https://github.com/andymai/ecsia/releases/tag/rollback-v0.24.0) (2026-07-22)
 
 
 ### Features

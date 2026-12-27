@@ -101,9 +101,11 @@ export default defineConfig({
         '**/dist/**',
         'examples/**',
         'bench/**',
-        // Worker-thread entry: runs inside a worker_threads Worker, so main-process v8 coverage
-        // cannot observe it. It IS execution-tested by the real WorkerPool serial-equivalence suite.
+        // Worker-side modules: they run inside a worker, so main-process v8 coverage cannot observe
+        // them. They ARE execution-tested by the real WorkerPool serial-equivalence suite.
         'packages/scheduler/src/workers/worker-entry.ts',
+        'packages/scheduler/src/workers/worker-body.ts',
+        'packages/scheduler/src/workers/browser-entry.ts',
       ],
       reporter: ['text', 'json-summary', 'json'],
       // A ratchet, not a target: floors sit a few points under measured reality

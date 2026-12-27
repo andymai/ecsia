@@ -3,13 +3,13 @@
 // relation), staying identity-stable through unrelated pair churn. The v1 limitation (Pair terms
 // threw) is lifted — the bridge now subscribes a relation-level pair watcher per Pair term.
 
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { defineComponent, read } from '@ecsia/core'
 import type { EntityHandle } from '@ecsia/core'
 import { createRelations } from '@ecsia/relations'
 import { WorldProvider, useQuery } from '../src/index.js'
-import { makeKit } from './helpers.js'
+import { makeKit, withObserverAccounting } from './helpers.js'
 
 describe('useQuery with a rel.Pair(...) term', () => {
   test('returns matching subjects and re-renders only on pair membership change', () => {
@@ -76,5 +76,53 @@ describe('useQuery with a rel.Pair(...) term', () => {
         </WorldProvider>,
       ),
     ).not.toThrow()
+  })
+
+  test('the last unmount disposes the observers of the relation', () => {
+    const { world, liveObservers } = withObserverAccounting(makeKit([]).world)
+    const rel = createRelations(world)
+    const ChildOf = rel.defineRelation(null)
+    const parentA = world.spawn()
+    const parentB = world.spawn()
+    function Q({ parent }: { parent: EntityHandle }) {
+      useQuery(rel.Pair(ChildOf, parent))
+      return null
+    }
+    const mount = (parent: EntityHandle) =>
+      render(
+        <WorldProvider world={world} relations={rel}>
+          <Q parent={parent} />
+        </WorldProvider>,
+      )
+    const first = mount(parentA)
+    const second = mount(parentB)
+    expect(liveObservers()).toBe(2) // one pair-add and one pair-remove, shared by both queries
+
+    first.unmount()
+    expect(liveObservers()).toBe(2)
+
+    second.unmount()
+    expect(liveObservers()).toBe(0)
+  })
+
+  test.each([[{}], [{ id: 'ChildOf' }], [3]])('an object that only looks like a Pair term throws: relation %j', (relation) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { world } = makeKit([])
+    const rel = createRelations(world)
+    function Q() {
+      useQuery({ relation, target: world.spawn() } as never)
+      return null
+    }
+    try {
+      expect(() =>
+        render(
+          <WorldProvider world={world} relations={rel}>
+            <Q />
+          </WorldProvider>,
+        ),
+      ).toThrow(/unsupported query term/)
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })
