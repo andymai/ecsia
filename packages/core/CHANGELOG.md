@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.5](https://github.com/andymai/ecsia/compare/core-v0.30.4...core-v0.30.5) (2026-12-27)
+
+
+### Performance
+
+* **core:** walk one cold archetype without a scan of the whole cold store ([#242](https://github.com/andymai/ecsia/issues/242)) ([b8b32cd](https://github.com/andymai/ecsia/commit/b8b32cd9a87bf822b5678695f859b1449660bbba))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/schema bumped to 0.30.5
+
 ## [0.30.4](https://github.com/andymai/ecsia/compare/core-v0.30.3...core-v0.30.4) (2026-12-27)
 
 

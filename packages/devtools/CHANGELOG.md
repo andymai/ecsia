@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.30.5](https://github.com/andymai/ecsia/compare/devtools-v0.30.4...devtools-v0.30.5) (2026-12-27)
+
+
+### Miscellaneous
+
+* **devtools:** Synchronize ecsia versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.5
+    * @ecsia/schema bumped to 0.30.5
+    * @ecsia/scheduler bumped to 0.30.5
+  * devDependencies
+    * @ecsia/relations bumped to 0.30.5
+
 ## [0.30.4](https://github.com/andymai/ecsia/compare/devtools-v0.30.3...devtools-v0.30.4) (2026-12-27)
 
 
