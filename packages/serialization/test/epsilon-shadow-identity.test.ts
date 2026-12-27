@@ -192,7 +192,7 @@ describe('epsilon shadow follows entity identity', () => {
       const mkPair = () => {
         const base = mk()
         const relations = createRelations(base.world)
-        return { ...base, relations, Likes: relations.defineRelation({ weight: 'f32' }, { name: 'Likes' }) }
+        return { ...base, relations, Likes: relations.defineRelation({ weight: 'f32' }) }
       }
       const src = mkPair()
       const dst = mkPair()
