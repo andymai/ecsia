@@ -56,6 +56,7 @@
     "@ecsia/relations": "workspace:*",
     "@ecsia/scheduler": "workspace:*",
     "@types/react": "^19.3.4",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
