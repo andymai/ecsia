@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.7](https://github.com/andymai/ecsia/compare/core-v0.30.6...core-v0.30.7) (2026-12-27)
+
+
+### Bug Fixes
+
+* **core:** find every write in a compiled query body ([#246](https://github.com/andymai/ecsia/issues/246)) ([8cf45fc](https://github.com/andymai/ecsia/commit/8cf45fc56c0efd719b509957b7f7877697c61d57))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/schema bumped to 0.30.7
+
 ## [0.30.6](https://github.com/andymai/ecsia/compare/core-v0.30.5...core-v0.30.6) (2026-12-27)
 
 
