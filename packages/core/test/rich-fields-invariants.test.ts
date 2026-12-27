@@ -375,6 +375,23 @@ describe('RF-REMOVE-READ × RF-HYGIENE — same-window respawn at a recycled ind
     expect(changed).toEqual([])
   })
 
+  test('an entity that reused an index before the drain keeps its own values when handles have no generation', () => {
+    const Label = defineComponent({ text: 'string' }, { name: 'LabelNoGeneration' })
+    const world = createWorld({ components: asComps(Label), generationBits: 0 })
+    const removed: unknown[] = []
+    world.observe(onRemove(Label), (ref) => removed.push((ref.read(Label) as Record<string, unknown>)['text']))
+    const changed: unknown[] = []
+    world.observe(onChange(Label), (ref) => changed.push((ref.read(Label) as Record<string, unknown>)['text']))
+    world.despawn(world.spawnWith([Label, { text: 'old' }]))
+    const reused = world.spawnWith([Label, { text: 'new' }])
+    expect(rd(world, reused, Label)['text']).toBe('new')
+    ;(world.entity(reused).write(Label) as Record<string, unknown>)['text'] = 'written'
+    expect(rd(world, reused, Label)['text']).toBe('written')
+    world.observerDrain()
+    expect(rd(world, reused, Label)['text']).toBe('written')
+    expect({ removed, changed }).toEqual({ removed: ['old'], changed: ['written'] })
+  })
+
   test('undefined gives the default back on a dying entity, as on a live one', () => {
     const Label = defineComponent({ text: field('string', { default: 'unnamed' }) }, { name: 'LabelDyingUndefined' })
     const world = createWorld({ components: asComps(Label) })

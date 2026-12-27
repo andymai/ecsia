@@ -45,6 +45,7 @@ function countingWorld(): AccessorWorld & {
       self.handleIndexCalls += 1
       return (h as number) & 0x3fffff
     },
+    isDying: (): boolean => false,
   }
   return self as unknown as AccessorWorld & {
     handleIndexCalls: number

@@ -50,7 +50,8 @@ function storeKit(componentCount: number, maxHotArchetypes: number): {
       handleIndex: (h) => h as unknown as number,
       tracking: { active: false },
       sidecarRead: () => undefined,
-      sidecarWrite: () => true,
+      sidecarWrite: () => {},
+      isDying: () => false,
       handleGeneration: () => 0,
     },
   })

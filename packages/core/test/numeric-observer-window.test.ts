@@ -8,7 +8,7 @@
 // deferred-dead-row hold (PR2) flips exactly that case and nothing else.
 
 import { describe, expect, test } from 'vitest'
-import { createWorld, defineComponent, onRemove, onAdd, read } from '@ecsia/core'
+import { createWorld, defineComponent, onAdd, onChange, onRemove, read, vec } from '@ecsia/core'
 import type { ComponentDef, EntityHandle, Schema } from '@ecsia/core'
 
 const asComps = (...c: ComponentDef<Schema>[]): readonly ComponentDef<Schema>[] => c as readonly ComponentDef<Schema>[]
@@ -141,6 +141,37 @@ describe('numeric observer-window reads — generation-aware, dying-tenant corre
     expect((world.entity(t2).read(Pos) as { x: number }).x).toBe(22)
     expect((world.entity(t3).read(Pos) as { x: number }).x).toBe(33)
     expect((world.entity(world.spawnWith([Pos, {}])).read(Pos) as { x: number }).x).toBe(0)
+  })
+
+  test('a write to a dying entity is not a change of the entity that reused its index', () => {
+    const Pos = defineComponent({ x: 'i32', v: vec('f32', 2) }, { name: 'NPosDyingChange' })
+    const world = createWorld({ components: asComps(Pos) })
+    world.observe(onRemove(Pos), (ref) => {
+      const w = ref.write(Pos) as unknown as { x: number; v: number[] }
+      w.x = 99
+      w.v = [9, 9]
+      w.v[0] = 8
+    })
+    const observed: EntityHandle[] = []
+    world.observe(onChange(Pos), (ref) => observed.push(ref.handle))
+    const filter = world.query(read(Pos)).changed(Pos) as unknown as {
+      eachChanged(fn: (e: { handle: EntityHandle }) => void): void
+    }
+    const dying = world.spawnWith([Pos, { x: 1 }])
+    world.frameReset()
+    world.observerDrain()
+
+    world.despawn(dying)
+    const reused = world.spawnWith([Pos, { x: 2 }])
+    expect(world.decodeHandle(reused).index).toBe(world.decodeHandle(dying).index)
+    filter.eachChanged(() => {})
+    world.observerDrain()
+    observed.length = 0
+    world.frameReset()
+    world.observerDrain()
+    const filtered: EntityHandle[] = []
+    filter.eachChanged((e) => filtered.push(e.handle))
+    expect({ observed, filtered }).toEqual({ observed: [], filtered: [] })
   })
 
   test('held rows are excluded from iteration MID-window (the [0,count) invariant snapshot relies on)', () => {

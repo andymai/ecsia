@@ -28,6 +28,9 @@ import type { RichKind, SidecarKey } from './sidecar.js'
 // no-op stub until; the call SITE is present and correct.
 export interface AccessorWorld {
   trackWrite(index: number, componentId: ComponentId, fieldIndex?: number): void
+  /** Whether `handle` names an entity that is gone and that an observer drain still shows. A write to it
+   * is not a change: its index can already belong to a live entity. */
+  isDying(handle: EntityHandle): boolean
   handleIndex(handle: EntityHandle): number
   // Shared single-bit "any write consumer exists" cell (recomputed on flavor/observer/changeVersion
   // (de)registration, NEVER per write). When `active` is false the entire trackWrite chain is provably
@@ -39,7 +42,7 @@ export interface AccessorWorld {
   // The rich-field seam: getters/setters for sidecar-backed fields delegate here
   // so accessor.ts stays free of any direct sidecar/entity dependency (same discipline as trackWrite).
   sidecarRead(key: SidecarKey, index: number, gen: number): unknown
-  sidecarWrite(key: SidecarKey, index: number, gen: number, value: unknown): boolean
+  sidecarWrite(key: SidecarKey, index: number, gen: number, value: unknown): void
   /** The generation embedded in `handle` — the RF-HYGIENE stamp source. For a live entity this equals
    * the index's live generation; for an observer-window ref bound to a DYING handle it names the dead
    * tenant, so its rich reads hit the pending-clear stash and never alias a same-window re-mint. */
@@ -200,6 +203,7 @@ export function makeAccessorFactory<S extends Schema>(def: ComponentDef<S>): Acc
         // Fast-out: no write consumer ⇒ trackWrite is a no-op anyway, so skip the handleIndex decode
         // and the two closure hops entirely ( write-path gate). See AccessorWorld.tracking.
         if (!b.world.tracking.active) return
+        if (b.world.isDying(self.__eid)) return
         if (withField) b.world.trackWrite(b.world.handleIndex(self.__eid), componentId, fieldIndex)
         else b.world.trackWrite(b.world.handleIndex(self.__eid), componentId)
       }
@@ -260,9 +264,8 @@ export function makeAccessorFactory<S extends Schema>(def: ComponentDef<S>): Acc
           const b = this.__binding
           if (b === null) return
           const idx = b.world.handleIndex(this.__eid)
-          if (b.world.sidecarWrite(key, idx, b.world.handleGeneration(this.__eid), value)) {
-            b.world.trackWrite(idx, componentId, fieldIndex)
-          }
+          b.world.sidecarWrite(key, idx, b.world.handleGeneration(this.__eid), value)
+          if (!b.world.isDying(this.__eid)) b.world.trackWrite(idx, componentId, fieldIndex)
         },
       })
     })

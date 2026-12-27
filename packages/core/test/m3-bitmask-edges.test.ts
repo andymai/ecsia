@@ -76,7 +76,8 @@ function makeStore(componentCount: number, maxHotArchetypes = 1024): {
       handleIndex: (h) => h as unknown as number,
       tracking: { active: false },
       sidecarRead: () => undefined,
-      sidecarWrite: () => true,
+      sidecarWrite: () => {},
+      isDying: () => false,
       handleGeneration: () => 0,
     },
   })

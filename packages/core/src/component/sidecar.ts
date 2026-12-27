@@ -149,19 +149,26 @@ export class SidecarStore {
   /**
    * Observer-window write, the twin of {@link readForObserver}: a dying tenant's write goes to its
    * stash and is dropped with it at flushPending. The live slot at `index` can already belong to a
-   * same-window re-mint. Returns whether the live slot got the value.
+   * same-window re-mint.
    */
-  writeForObserver(key: SidecarKey, index: number, gen: number, value: unknown): boolean {
+  writeForObserver(key: SidecarKey, index: number, gen: number, value: unknown): void {
     const list = this.#pending.get(index)
     if (list !== undefined) {
       for (const pend of list) {
         if (pend.gen !== gen) continue
         if (pend.values.has(key)) pend.values.set(key, value === undefined ? this.#cols.get(key)?.def : value)
-        return false
+        return
       }
     }
     this.write(key, index, gen, value)
-    return true
+  }
+
+  /** Whether generation `gen` of `index` is a dying tenant of the open observer window. */
+  isDying(index: number, gen: number): boolean {
+    const list = this.#pending.get(index)
+    if (list === undefined) return false
+    for (const pend of list) if (pend.gen === gen) return true
+    return false
   }
 
   /**
