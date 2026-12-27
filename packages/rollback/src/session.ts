@@ -68,7 +68,10 @@ export interface RollbackOptions {
   readonly applyInputs: (frame: Frame, inputs: FrameInputs) => void
   /** Default: repeat the player's last confirmed input (empty bytes before their first). */
   readonly predict?: PredictionPolicy
-  /** Misprediction test. Default: byte equality. */
+  /**
+   * Whether two inputs have the same effect on the simulation. It finds a misprediction, and a second
+   * confirmed input that disagrees with the first. Default: byte equality.
+   */
   readonly equalsInput?: (a: InputImage, b: InputImage) => boolean
   /** Called instead of throwing when an input is unrecoverable (the world is left untouched). */
   readonly onUnrecoverable?: (info: UnrecoverableRollback) => void
@@ -378,6 +381,8 @@ export function createRollbackSession(world: World, opts: RollbackOptions): Roll
       const slot = slotAt(state, frame)
       const simulated = frame <= currentFrame
       if (simulated && slot.frame !== frame) {
+        // Up to confirmedFrame each player's input was confirmed before its slot was reused, so this is a late repeat.
+        if (frame <= confirmedFrame) return
         unrecoverable(
           frame,
           `frame ${frame} has already left the ${inputCapacity}-frame input buffer, so its prediction cannot be checked — the world is untouched (no partial rewind); resync from a fresh authoritative state`,

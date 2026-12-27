@@ -101,7 +101,9 @@ A correction for a frame further back than `maxRollbackFrames` is **unrecoverabl
 session leaves the world untouched (never a partial rewind) and reports it through
 `onUnrecoverable`, or throws when you did not supply one. Resync from a fresh
 authoritative state at that point. A second confirmed input for a simulated frame is
-unrecoverable too when its bytes differ from the first. A repeat with the same bytes is ignored.
+unrecoverable too when it differs from the first (by `equalsInput`, which compares the bytes by
+default). An equal repeat is ignored. A frame up to `confirmedFrame` that already left the input
+buffer cannot be compared, so any repeat for it is ignored too.
 
 ## Links
 

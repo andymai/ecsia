@@ -224,6 +224,25 @@ describe('@ecsia/rollback — session loop', () => {
     expect(h.snapshot()).toEqual(before)
   })
 
+  test('a repeat of a confirmed frame that left the buffer is ignored, and an unconfirmed one is not', () => {
+    const h = harness(2)
+    for (let f = 1; f <= 6; f++) {
+      h.session.recordInput(0, f, encodeInput(OP_SPAWN, f))
+      if (f <= 2) h.session.recordInput(1, f, encodeInput(OP_NONE, 0))
+      h.session.advance()
+    }
+    expect(h.session.confirmedFrame).toBe(2)
+    const before = h.snapshot()
+    h.session.recordInput(0, 2, encodeInput(OP_SPAWN, 2))
+    expect(h.unrecoverable).toEqual([])
+    expect(h.snapshot()).toEqual(before)
+
+    const late = harness(2)
+    for (let f = 1; f <= 7; f++) late.session.advance()
+    late.session.recordInput(1, 3, encodeInput(OP_NONE, 0))
+    expect(late.unrecoverable).toHaveLength(1)
+  })
+
   test('a buffered input for a future frame can still be replaced', () => {
     const h = harness()
     h.session.recordInput(1, 1, encodeInput(OP_NONE, 0))
