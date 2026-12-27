@@ -10,12 +10,6 @@ import { createWorld, defineComponent, read, write } from '@ecsia/core'
 import type { EntityHandle } from '@ecsia/core'
 import { createScheduler, defineSystem } from '@ecsia/scheduler'
 
-type CompileQuery = {
-  compile<Ctx>(body: (e: { position: { x: number; y: number }; velocity: { dx: number; dy: number } }, ctx: Ctx) => void): (
-    ctx: Ctx,
-  ) => void
-}
-
 function kit(n: number) {
   const Position = defineComponent({ x: 'f32', y: 'f32' }, { name: 'position' })
   const Velocity = defineComponent({ dx: 'f32', dy: 'f32' }, { name: 'velocity' })
@@ -45,7 +39,7 @@ describe('compile() inside a scheduler-driven system', () => {
         // Build once, reuse every frame — the call-once API in a per-frame body.
         if (run === null) {
           builds++
-          run = (query(read(Velocity), write(Position)) as unknown as CompileQuery).compile<{ dt: number }>((e, ctx) => {
+          run = query(read(Velocity), write(Position)).compile<{ dt: number }>((e, ctx) => {
             e.position.x += e.velocity.dx * ctx.dt
             e.position.y += e.velocity.dy * ctx.dt
           })
@@ -77,7 +71,7 @@ describe('compile() inside a scheduler-driven system', () => {
         run({ query, dt }) {
           const q = query(read(Velocity), write(Position))
           if (compiled) {
-            run ??= (q as unknown as CompileQuery).compile<{ dt: number }>((e, ctx) => {
+            run ??= q.compile<{ dt: number }>((e, ctx) => {
               e.position.x += e.velocity.dx * ctx.dt
               e.position.y += e.velocity.dy * ctx.dt
             })
@@ -115,7 +109,7 @@ describe('compile() inside a scheduler-driven system', () => {
       read: [Velocity],
       write: [Position],
       run({ query, dt }) {
-        run ??= (query(read(Velocity), write(Position)) as unknown as CompileQuery).compile<{ dt: number }>((e, ctx) => {
+        run ??= query(read(Velocity), write(Position)).compile<{ dt: number }>((e, ctx) => {
           e.position.x += e.velocity.dx * ctx.dt
         })
         run({ dt })
