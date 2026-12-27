@@ -849,7 +849,6 @@ function writeRowField(
   let localColIndex = -1
   let descriptor: FieldDescriptor | undefined
   for (const f of dst.fields) {
-    if (f.ctor === null) continue
     if (f.persist) {
       persistedSeen += 1
       if (persistedSeen === wireFieldIndex) {
