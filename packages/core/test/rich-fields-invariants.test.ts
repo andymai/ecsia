@@ -326,6 +326,32 @@ describe('RF-REMOVE-READ — onRemove reads the dying value; gone next frame', (
 // still reads the OLD value — both directions, in one drain.
 // ===========================================================================
 describe('RF-REMOVE-READ × RF-HYGIENE — same-window respawn at a recycled index', () => {
+  test('a write to the dying entity in onRemove does not reach the entity that reused its index', () => {
+    const Label = defineComponent({ text: 'string', meta: object<{ n: number }>() }, { name: 'LabelDyingWrite' })
+    const world = createWorld({ components: asComps(Label) })
+    const seen: unknown[] = []
+    world.observe(onRemove(Label), (ref) => {
+      const w = ref.write(Label) as Record<string, unknown>
+      w['text'] = 'dying'
+      w['meta'] = { n: 9 }
+      const r = ref.read(Label) as Record<string, unknown>
+      seen.push([r['text'], r['meta']])
+    })
+    const a = world.spawnWith([Label, { text: 'old', meta: { n: 1 } }])
+    world.frameReset()
+    world.observerDrain()
+
+    world.frameReset()
+    world.despawn(a)
+    const b = world.spawnWith([Label, { text: 'new', meta: { n: 2 } }])
+    expect(world.decodeHandle(b).index).toBe(world.decodeHandle(a).index)
+    world.observerDrain()
+
+    expect(seen).toEqual([['dying', { n: 9 }]])
+    expect(rd(world, b, Label)['text']).toBe('new')
+    expect(rd(world, b, Label)['meta']).toEqual({ n: 2 })
+  })
+
   test('onAdd reads the NEW tenant value; onRemove reads the OLD tenant value (same drain)', () => {
     const Doc = defineComponent({ title: 'string' }, { name: 'DocRecycle' })
     const world = createWorld({ components: asComps(Doc) })
