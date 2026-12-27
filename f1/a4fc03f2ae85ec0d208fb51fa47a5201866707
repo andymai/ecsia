@@ -1,0 +1,22 @@
+packages/core/src/world.ts
+  s_16e4c3aefa66e5::t_15dd9fb395a08d 679,682
+  s_16e4c3aefa66e5::t_4270bfb309799c 451-453,457-459,462-466,470,472
+packages/core/test/rich-fields-invariants.test.ts
+  s_16e4c3aefa66e5::t_15dd9fb395a08d 395-413,415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f1a4fc03f2ae85ec0d208fb51fa47a5201866707",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
