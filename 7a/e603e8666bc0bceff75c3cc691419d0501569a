@@ -1,0 +1,23 @@
+packages/rollback/README.md
+  s_16e4c3aefa66e5::t_fa1f51f34ed1e8 103-104
+packages/rollback/src/session.ts
+  s_16e4c3aefa66e5::t_6fd07a8a7ded5d 43,45,73,87-89,379-380,387-396,399
+packages/rollback/test/session.test.ts
+  s_16e4c3aefa66e5::t_df7d5066794d5f 185-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7ae603e8666bc0bceff75c3cc691419d0501569a",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
