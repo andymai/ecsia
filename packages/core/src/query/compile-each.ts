@@ -65,8 +65,9 @@ export interface EachAnalyzeDeps {
 // match anywhere in the BODY BLOCK (not the outer signature — its own `=>` is fine) forces the proxy
 // fallback. Local `const`/`let` are allowed: they keep the body straight-line. A nested `=>`/`function`
 // (closures), control flow, short-circuit, and spread all bail. So do `var`, which would keep its value
-// from one entity to the next, and `arguments`, `this` and `eval`, which mean something else in the loop.
-const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|with|in|instanceof|typeof|var|arguments|this|eval)\b|=>|\?|&&|\|\||\.\.\.|`/
+// from one entity to the next, and `arguments`, `this` and `eval`, which mean something else in the loop. A
+// class or method body does not run where it is written, so its writes are not writes of the row.
+const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|with|in|instanceof|typeof|var|class|arguments|this|eval)\b|\)\s*\{|=>|\?|&&|\|\||\.\.\.|`/
 // EVERY identifier the generated loop introduces is `__`-prefixed (`__v0`, `__trackWrite`, `__ctx`, …).
 // So a single guard — reject ANY double-underscore in the body — makes a user local collision impossible:
 // it can never shadow a generated name (which would silently corrupt under sloppy-mode `new Function`).
@@ -145,6 +146,7 @@ function parseFn(src: string): Params | null {
   } else {
     const lp = s.indexOf('(')
     if (lp === -1) return null
+    if (s.slice(0, lp).includes('*')) return null // a call of a generator function does not run its body
     const rp = s.indexOf(')', lp)
     if (rp === -1) return null
     paramsRaw = s.slice(lp + 1, rp)

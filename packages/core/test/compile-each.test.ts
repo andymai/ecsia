@@ -343,8 +343,19 @@ describe('analyzeEachBody — transform unit', () => {
     'e.position.x = eval("1")',
     '++(e.velocity.dx).foo; e.position.x = 1',
     '++((e.velocity.dx)).foo; e.position.x = 1',
+    'const o = { run() { e.position.x = 1 } }; e.velocity.dx = 2',
+    'const o = { get x() { e.position.x = 1 } }; e.velocity.dx = 2',
+    'class A { x = (e.position.x = 1) }; e.velocity.dx = 2',
   ])('falls back for a body that means something else in the loop: %s', (text) => {
     expect(analyzeEachBody(fromText(text), deps as never)).toBeNull()
+  })
+
+  test.each([
+    'function*(e){e.position.x=1}',
+    '({ *run(e) { e.position.x = 1 } }).run',
+    'async function* run(e) { e.position.x = 1 }',
+  ])('falls back for a generator, because a call of it does not run the body: %s', (text) => {
+    expect(analyzeEachBody(new Function('return (' + text + ')')() as never, deps as never)).toBeNull()
   })
 
   test('a with statement falls back, because a write in it does not name its component', () => {
