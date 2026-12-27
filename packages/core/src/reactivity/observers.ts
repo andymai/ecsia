@@ -52,6 +52,7 @@ interface Observer {
   readonly componentIds: readonly ComponentId[]
   /** Per-frame dedup of change observers (one fire per (index) per frame). */
   readonly dedup: Set<number>
+  disposed: boolean
 }
 
 export function onAdd(...components: ComponentDef<Schema>[]): ComponentObserverTerm {
@@ -143,7 +144,7 @@ export class ObserverRegistry {
     // Pair terms key by RELATION id (one bucket per relation, any target) — the drain resolves
     // each pair entry's synthetic component id to its relation and dispatches here.
     if ('relationId' in term) {
-      const obs: Observer = { id: this.#seq++, term, handler, componentIds: [], dedup: new Set() }
+      const obs: Observer = { id: this.#seq++, term, handler, componentIds: [], dedup: new Set(), disposed: false }
       const key = `${term.kind}:${term.relationId}`
       let bucket = this.#table.get(key)
       if (bucket === undefined) {
@@ -153,24 +154,19 @@ export class ObserverRegistry {
       bucket.push(obs)
       this.#count += 1
       this.#pairCount += 1
-      let disposed = false
       return {
         id: obs.id,
         dispose: (): void => {
-          if (disposed) return // a double dispose would underflow the counts and silence dispatch
-          disposed = true
-          const b = this.#table.get(key)
-          if (b !== undefined) {
-            const i = b.indexOf(obs)
-            if (i >= 0) b.splice(i, 1)
-          }
+          if (obs.disposed) return // a double dispose would underflow the counts and silence dispatch
+          obs.disposed = true
+          this.#dropFrom(key, obs)
           this.#count -= 1
           this.#pairCount -= 1
         },
       }
     }
     const componentIds = term.components.map((d) => this.#deps.idOf(d))
-    const obs: Observer = { id: this.#seq++, term, handler, componentIds, dedup: new Set() }
+    const obs: Observer = { id: this.#seq++, term, handler, componentIds, dedup: new Set(), disposed: false }
     for (const cid of componentIds) {
       const key = `${term.kind}:${cid as number}`
       let bucket = this.#table.get(key)
@@ -183,19 +179,12 @@ export class ObserverRegistry {
     this.#count += 1
     if (term.kind === 'change') this.#changeCount += 1
     if (term.kind === 'remove') this.#removeCount += 1
-    let disposed = false
     return {
       id: obs.id,
       dispose: (): void => {
-        if (disposed) return // a double dispose would underflow the counts and silence dispatch
-        disposed = true
-        for (const cid of componentIds) {
-          const key = `${term.kind}:${cid as number}`
-          const bucket = this.#table.get(key)
-          if (bucket === undefined) continue
-          const i = bucket.indexOf(obs)
-          if (i >= 0) bucket.splice(i, 1)
-        }
+        if (obs.disposed) return // a double dispose would underflow the counts and silence dispatch
+        obs.disposed = true
+        for (const cid of componentIds) this.#dropFrom(`${term.kind}:${cid as number}`, obs)
         this.#count -= 1
         if (term.kind === 'change') this.#changeCount -= 1
         if (term.kind === 'remove') this.#removeCount -= 1
@@ -203,12 +192,21 @@ export class ObserverRegistry {
     }
   }
 
+  /** Replaces the bucket instead of splicing it: a dispatch can still be iterating the old array, and
+   * a splice there shifts the next observer into the slot the loop already passed. */
+  #dropFrom(key: string, obs: Observer): void {
+    const bucket = this.#table.get(key)
+    if (bucket !== undefined) this.#table.set(key, bucket.filter((o) => o !== obs))
+  }
+
   /** Fire a structural (add/remove) event for one (index, componentId). */
   dispatchStructural(kind: 'add' | 'remove', index: number, componentId: number): void {
     const bucket = this.#table.get(`${kind}:${componentId}`)
     if (bucket === undefined) return
     const tick = this.#deps.tick()
-    for (const obs of bucket) {
+    for (let i = 0, n = bucket.length; i < n; i++) {
+      const obs = bucket[i] as Observer
+      if (obs.disposed) continue
       // Multi-component terms: fire only if the entity now satisfies the whole term (add) — a remove
       // fires per just-removed component (the entity no longer satisfies, by construction).
       if (kind === 'add' && obs.componentIds.length > 1 && !this.#deps.holdsAll(index, obs.componentIds)) {
@@ -228,7 +226,9 @@ export class ObserverRegistry {
     const bucket = this.#table.get(`${kind}:${relationId}`)
     if (bucket === undefined) return
     const tick = this.#deps.tick()
-    for (const obs of bucket) {
+    for (let i = 0, n = bucket.length; i < n; i++) {
+      const obs = bucket[i] as Observer
+      if (obs.disposed) continue
       const ref = this.#deps.eventRefOf(index)
       obs.handler(ref, { kind, component: pairComponentId as ComponentId, tick })
     }
@@ -239,8 +239,9 @@ export class ObserverRegistry {
     const bucket = this.#table.get(`change:${componentId}`)
     if (bucket === undefined) return
     const tick = this.#deps.tick()
-    for (const obs of bucket) {
-      if (obs.dedup.has(index)) continue
+    for (let i = 0, n = bucket.length; i < n; i++) {
+      const obs = bucket[i] as Observer
+      if (obs.disposed || obs.dedup.has(index)) continue
       obs.dedup.add(index)
       const ref = this.#deps.eventRefOf(index)
       obs.handler(ref, { kind: 'change', component: componentId as ComponentId, tick })
@@ -250,12 +251,14 @@ export class ObserverRegistry {
   /**: an overflow forces every change observer to assume worst-case. */
   fireAllChangeConservatively(current: Iterable<number>): void {
     const tick = this.#deps.tick()
-    for (const [key, bucket] of this.#table) {
+    for (const key of this.#table.keys()) {
       if (!key.startsWith('change:')) continue
       const componentId = Number(key.slice('change:'.length))
       for (const index of current) {
-        for (const obs of bucket) {
-          if (obs.dedup.has(index)) continue
+        const bucket = this.#table.get(key) as Observer[]
+        for (let i = 0, n = bucket.length; i < n; i++) {
+          const obs = bucket[i] as Observer
+          if (obs.disposed || obs.dedup.has(index)) continue
           obs.dedup.add(index)
           const ref = this.#deps.eventRefOf(index)
           obs.handler(ref, { kind: 'change', component: componentId as ComponentId, tick })

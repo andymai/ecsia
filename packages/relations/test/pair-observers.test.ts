@@ -39,6 +39,29 @@ describe('onPairAdded / onPairRemoved — relation-level, any target', () => {
     expect(new Set(events[1]!.targets)).toEqual(new Set([t1, t2]))
   })
 
+  test('a one-shot pair observer does not hide its event from the next observer', () => {
+    const world = createWorld({})
+    const rel = createRelations(world)
+    const Likes = rel.defineRelation(null)
+    const s = world.spawn()
+    const t = world.spawn()
+
+    const seen: string[] = []
+    for (const term of [onPairAdded(Likes), onPairRemoved(Likes)]) {
+      const once = world.observe(term, (_e, ctx) => {
+        seen.push(`once ${ctx.kind}`)
+        once.dispose()
+      })
+      world.observe(term, (_e, ctx) => seen.push(`second ${ctx.kind}`))
+    }
+
+    rel.addPair(s, Likes, t)
+    drain(world)
+    rel.removePair(s, Likes, t)
+    drain(world)
+    expect(seen).toEqual(['once pair-add', 'second pair-add', 'once pair-remove', 'second pair-remove'])
+  })
+
   test('two relations never cross-fire (per-relation buckets)', () => {
     const world = createWorld({})
     const rel = createRelations(world)
