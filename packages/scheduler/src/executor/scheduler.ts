@@ -70,8 +70,9 @@ export interface SchedulerHandle {
   updateThreaded(pool: RoundDispatcher, dt?: number): Promise<void>
   /**
    * Terminate the scheduler-owned worker pool, if one was auto-created. Idempotent. A later
-   * `update()` starts a new pool. A scheduler that fell back to the synchronous path stays on it,
-   * also after `dispose()`: create a new scheduler to try workers again.
+   * `update()` starts a new pool. A pool that you gave in `threading.pool` stays alive, and a later
+   * `update()` uses it again. A scheduler that fell back to the synchronous path stays on it, also
+   * after `dispose()`: create a new scheduler to try workers again.
    */
   dispose(): Promise<void>
 }
