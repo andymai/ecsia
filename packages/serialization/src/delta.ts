@@ -13,7 +13,7 @@
 // a delta since T applied to a stale copy reconstructs the live world INCLUDING shape changes.
 
 import type { ComponentId, EntityHandle, FieldDescriptor } from '@ecsia/schema'
-import { encodeEid, elementBytes } from '@ecsia/core'
+import { encodeEid, elementBytes, ShapeKind } from '@ecsia/core'
 import type { ElementKind, SerializeArchetype, SerializeStructuralRecord, World } from '@ecsia/core'
 import { WriteCursor, ReadCursor } from './cursor.js'
 import {
@@ -358,6 +358,8 @@ export interface ArchShadow {
    * tenant's emissions (divergence would be unbounded, not <= epsilon). A tenant mismatch makes the
    * row FRESH: emitted and reseeded. */
   tenants: Uint32Array
+  /** Every row from this one on is NO_TENANT. */
+  tenantRows: number
   cols: Map<number, Float64Array>
   /** Per-frame scratch for {@link computeRowFieldMasks}: `maskWords` u32 words per row. Carries no
    * state across calls — only the rows passed to a given call are meaningful after it. */
@@ -368,10 +370,11 @@ export interface ArchShadow {
 const NO_TENANT = 0xffff_ffff
 
 export function newArchShadow(count: number): ArchShadow {
-  return { tenants: new Uint32Array(count).fill(NO_TENANT), cols: new Map(), masks: new Uint32Array(0), maskWords: 1 }
+  return { tenants: new Uint32Array(count).fill(NO_TENANT), tenantRows: count, cols: new Map(), masks: new Uint32Array(0), maskWords: 1 }
 }
 
 function growTenants(archShadow: ArchShadow, count: number): void {
+  archShadow.tenantRows = Math.max(archShadow.tenantRows, count)
   if (archShadow.tenants.length >= count) return
   const grown = new Uint32Array(count).fill(NO_TENANT)
   grown.set(archShadow.tenants)
@@ -382,9 +385,9 @@ function growTenants(archShadow: ArchShadow, count: number): void {
  * Release every shadow row whose cells no longer match what the receiver holds for its tenant, so
  * the tenant's next emission is FRESH. That is the case when the tenant left the row, because it can
  * come back to the same row after another archetype emitted newer values for it. It is also the case
- * after a structural op on the tenant, because a component that was removed and added again restarts
- * from its default on the receiver. When the journal has a gap, the ops are not known, so every row
- * is released.
+ * after the tenant lost a component: when it gets the component again, the receiver's copy restarts
+ * from the default. No other structural op resets a column. When the journal has a gap, the ops are
+ * not known, so every row is released.
  */
 export function releaseStaleTenants(
   archs: readonly { id: number; count: number; rows: ArrayLike<number> }[],
@@ -397,14 +400,18 @@ export function releaseStaleTenants(
     return
   }
   const live = new Map(archs.map((a) => [a.id, a]))
-  const restructured = new Set<number>()
-  for (const rec of drained.records) restructured.add(rec.handle)
-  for (const [id, { tenants }] of shadow) {
+  const lostComponent = new Set<number>()
+  for (const rec of drained.records) if ((rec.kind as number) === ShapeKind.Remove) lostComponent.add(rec.handle)
+  for (const [id, archShadow] of shadow) {
+    const { tenants } = archShadow
     const a = live.get(id)
-    for (let r = 0; r < tenants.length; r++) {
+    const count = Math.min(a?.count ?? 0, archShadow.tenantRows)
+    for (let r = 0; r < count; r++) {
       const tenant = tenants[r] as number
-      if (a === undefined || r >= a.count || a.rows[r] !== tenant || restructured.has(tenant)) tenants[r] = NO_TENANT
+      if (a?.rows[r] !== tenant || lostComponent.has(tenant)) tenants[r] = NO_TENANT
     }
+    tenants.fill(NO_TENANT, count, archShadow.tenantRows)
+    archShadow.tenantRows = count
   }
 }
 
