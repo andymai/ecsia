@@ -182,6 +182,63 @@ describe('@ecsia/rollback — session loop', () => {
     expect(h.sim.world.tick).toBe(6)
   })
 
+  test('a second confirmed input with other bytes is refused, and a later rollback replays the first one', () => {
+    const run = (conflict: boolean): { h: Harness; state: unknown } => {
+      const h = harness()
+      h.session.recordInput(0, 1, encodeInput(OP_SPAWN, 3))
+      for (let f = 1; f <= 4; f++) {
+        if (f > 1) h.session.recordInput(0, f, encodeInput(OP_NUDGE, f))
+        h.session.advance()
+      }
+      if (conflict) {
+        const before = h.snapshot()
+        h.session.recordInput(0, 3, encodeInput(OP_NUDGE, 90))
+        expect(h.steps()).toBe(4)
+        expect(h.snapshot()).toEqual(before)
+      }
+      h.session.recordInput(1, 2, encodeInput(OP_SPAWN, 8)) // late and mispredicted: replays 2, 3, 4
+      expect(h.steps()).toBe(7)
+      return { h, state: h.snapshot() }
+    }
+    const clean = run(false)
+    const conflicted = run(true)
+    expect(conflicted.state).toEqual(clean.state)
+    expect(clean.h.unrecoverable).toEqual([])
+    expect(conflicted.h.unrecoverable).toHaveLength(1)
+    expect(conflicted.h.unrecoverable[0]).toMatchObject({ frame: 3, currentFrame: 4 })
+    expect(conflicted.h.unrecoverable[0]!.message).toMatch(/player 0 .*frame 3 .*different/)
+  })
+
+  test('a repeated confirmed input with the same bytes changes nothing', () => {
+    const h = harness()
+    for (let f = 1; f <= 3; f++) {
+      h.session.recordInput(0, f, encodeInput(OP_SPAWN, f))
+      h.session.recordInput(1, f, encodeInput(OP_NONE, 0))
+      h.session.advance()
+    }
+    const before = h.snapshot()
+    for (let f = 1; f <= 3; f++) h.session.recordInput(0, f, encodeInput(OP_SPAWN, f))
+    expect(h.steps()).toBe(3)
+    expect(h.unrecoverable).toEqual([])
+    expect(h.session.confirmedFrame).toBe(3)
+    expect(h.snapshot()).toEqual(before)
+  })
+
+  test('a buffered input for a future frame can still be replaced', () => {
+    const h = harness()
+    h.session.recordInput(1, 1, encodeInput(OP_NONE, 0))
+    h.session.recordInput(0, 1, encodeInput(OP_NONE, 0))
+    h.session.recordInput(0, 1, encodeInput(OP_SPAWN, 6))
+    h.session.advance()
+
+    const ref = harness()
+    ref.session.recordInput(1, 1, encodeInput(OP_NONE, 0))
+    ref.session.recordInput(0, 1, encodeInput(OP_SPAWN, 6))
+    ref.session.advance()
+    expect(h.unrecoverable).toEqual([])
+    expect(h.snapshot()).toEqual(ref.snapshot())
+  })
+
   test('without onUnrecoverable an unrecoverable rollback throws', () => {
     const sim = createSim(1)
     const session = createRollbackSession(sim.world, {

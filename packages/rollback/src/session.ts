@@ -40,9 +40,9 @@ export interface FrameInputs {
   isPredicted(player: PlayerId): boolean
 }
 
-/** A rollback the session could not perform — the app must resync from a fresh authoritative state. */
+/** An input the session could not apply — the app must resync from a fresh authoritative state. */
 export interface UnrecoverableRollback {
-  /** The frame the correction was for. */
+  /** The frame the input was for. */
   readonly frame: Frame
   readonly currentFrame: Frame
   readonly maxRollbackFrames: number
@@ -70,7 +70,7 @@ export interface RollbackOptions {
   readonly predict?: PredictionPolicy
   /** Misprediction test. Default: byte equality. */
   readonly equalsInput?: (a: InputImage, b: InputImage) => boolean
-  /** Called instead of throwing when a rollback is unrecoverable (the world is left untouched). */
+  /** Called instead of throwing when an input is unrecoverable (the world is left untouched). */
   readonly onUnrecoverable?: (info: UnrecoverableRollback) => void
 }
 
@@ -84,7 +84,9 @@ export interface RollbackSession {
    * Record a REAL input. A frame at or behind `currentFrame` whose prediction it contradicts
    * triggers the rollback + re-simulation synchronously, inside this call; one that matches the
    * prediction costs nothing but an advancing `confirmedFrame`. Future frames are buffered (up to
-   * `maxRollbackFrames` ahead). Transport is the caller's job.
+   * `maxRollbackFrames` ahead), and a second input for one replaces the first. A simulated frame
+   * keeps its first confirmed input: a repeat of it is ignored, and a different one is
+   * unrecoverable. Transport is the caller's job.
    */
   recordInput(player: PlayerId, frame: Frame, input: InputImage): void
   readonly currentFrame: Frame
@@ -374,17 +376,27 @@ export function createRollbackSession(world: World, opts: RollbackOptions): Roll
         )
       }
       const slot = slotAt(state, frame)
-      if (frame <= currentFrame && slot.frame !== frame) {
+      const simulated = frame <= currentFrame
+      if (simulated && slot.frame !== frame) {
         unrecoverable(
           frame,
           `frame ${frame} has already left the ${inputCapacity}-frame input buffer, so its prediction cannot be checked — the world is untouched (no partial rewind); resync from a fresh authoritative state`,
         )
         return
       }
-      const mispredicted = slot.frame === frame && !slot.confirmed && !equals(input, slotView(slot))
+      if (simulated && slot.confirmed) {
+        if (!equals(input, slotView(slot))) {
+          unrecoverable(
+            frame,
+            `player ${String(player)} confirmed frame ${frame} a second time with a different input — the session keeps the first one and the world is untouched; resync from a fresh authoritative state`,
+          )
+        }
+        return
+      }
+      const mispredicted = simulated && !equals(input, slotView(slot))
       writeSlot(slot, frame, input, true)
       noteConfirmed(state, frame, input)
-      if (frame <= currentFrame && mispredicted) rollbackTo(frame)
+      if (mispredicted) rollbackTo(frame)
       advanceConfirmed()
     },
 

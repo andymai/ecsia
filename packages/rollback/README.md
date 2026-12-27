@@ -100,7 +100,8 @@ rewinds state, not the event stream. Both are asserted, not assumed.
 A correction for a frame further back than `maxRollbackFrames` is **unrecoverable**: the
 session leaves the world untouched (never a partial rewind) and reports it through
 `onUnrecoverable`, or throws when you did not supply one. Resync from a fresh
-authoritative state at that point.
+authoritative state at that point. A second confirmed input for a simulated frame is
+unrecoverable too when its bytes differ from the first. A repeat with the same bytes is ignored.
 
 ## Links
 
