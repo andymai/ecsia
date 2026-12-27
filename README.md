@@ -148,7 +148,7 @@ The first table measures iteration on one thread. Each loop does the classic ECS
 
 `.each` is the accessor path from the example above. `eachChunk` loops over the raw storage arrays directly. `bindColumns` goes one step further and compiles a specialized loop for each archetype. That compiled loop lets it beat bitECS, and it keeps that lead as the world grows, with no pre-sizing. Where a strict CSP or sandbox forbids dynamic compilation, it falls back to a plain loop.
 
-You do not have to choose between the `.each` body and that speed. [`query.compile`](https://github.com/andymai/ecsia/blob/main/website/guide/performance.md#compile-the-ergonomic-path-compile) takes the same `e.position.x += …` callback and rewrites it into a loop with the `bindColumns` shape. The result lands near `eachChunk`, roughly 6× faster than a plain `.each` loop with the same body. It still feeds `.changed()` filters and observers. For anything that it cannot compile, it falls back to the normal loop, so it only changes the speed.
+You do not have to choose between the `.each` body and that speed. [`query.compile`](https://andymai.github.io/ecsia/guide/performance#compile-the-ergonomic-path-compile) takes the same `e.position.x += …` callback and rewrites it into a loop with the `bindColumns` shape. The result lands near `eachChunk`, roughly 6× faster than a plain `.each` loop with the same body. It still feeds `.changed()` filters and observers. For anything that it cannot compile, it falls back to the normal loop, so it only changes the speed.
 
 The second table shows the speedup with worker threads on a compute-heavy simulation (8,192 entities, 512 physics steps per frame, 60 frames). Each threaded run gives the same result as the run on one thread, byte for byte:
 

@@ -171,7 +171,8 @@ function HitFlash({ handle }: { handle: EntityHandle }) {
 ```
 
 The callback receives a frozen snapshot (`undefined` on remove or despawn) — safe to
-stash, unlike the pooled accessor.
+stash, unlike the pooled accessor. The second argument, `ctx`, says what happened:
+`ctx.kind` is `'add'`, `'remove'` or `'change'`, and `ctx.tick` is the world tick.
 
 `useObserve(term, handler)` is the general escape hatch: it registers a core observer
 (`onAdd` / `onRemove` / `onChange`) on mount and disposes it on unmount. The handler

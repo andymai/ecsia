@@ -146,8 +146,8 @@ function makeTrackedWriteCase(n) {
   const world = createWorld({
     components: [Position, Velocity],
     maxEntities: cap,
-    // Pre-size the write log to the frame's write volume (2 writes/entity), per the docs'
-    // pre-sizing guidance — the row measures steady-state tracking, not ring-growth churn.
+    // Pre-size the write log to twice the frame's write volume (2 writes/entity, so n * 4), per the
+    // docs' pre-sizing guidance — the row measures steady-state tracking, not ring-growth churn.
     reactivity: { maxWritesPerFrame: nextPow2(n * 4) },
   })
   for (let i = 0; i < n; i++) {

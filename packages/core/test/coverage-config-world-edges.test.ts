@@ -3,7 +3,7 @@
 // deferred-observer drain. Main-thread only — no WorkerPool, no worker_threads. Every assertion pins
 // a concrete observable so a regression in the branch would fail.
 
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
   ConfigError,
   createWorld,
@@ -54,6 +54,21 @@ describe('config — option-validation throws (config.ts )', () => {
   test('user component names must not squat on the reserved "ecsia:" namespace (dev)', () => {
     const Bad = defineComponent({ hp: 'i32' }, { name: 'ecsia:Sneaky' })
     expect(() => createWorld({ components: [Bad] as readonly ComponentDef<Schema>[] })).toThrow(/reserved "ecsia:" prefix/)
+  })
+
+  test('a production build refuses the reserved "ecsia:" namespace too', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.resetModules()
+    try {
+      const core = await import('@ecsia/core')
+      const Bad = core.defineComponent({ hp: 'i32' }, { name: 'ecsia:Prefab' })
+      expect(() => core.createWorld({ prefabs: true, components: [Bad] as readonly ComponentDef<Schema>[] })).toThrow(
+        /reserved "ecsia:" prefix/,
+      )
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 })
 
