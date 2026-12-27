@@ -294,7 +294,7 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
       'const __rows=__arch.rows;' +
       'for(let __i=0;__i<__count;__i++){' +
       transformed +
-      'const __ix=__handleIndex(__rows[__i]);' +
+      ';const __ix=__handleIndex(__rows[__i]);' +
       writeIds.map((id) => '__trackWrite(__ix,' + id + ');').join('') +
       '}'
     loopSource = 'if(__tracking.active){' + trackedLoop + '}else{' + cleanLoop + '}'

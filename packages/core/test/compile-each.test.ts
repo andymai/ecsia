@@ -316,6 +316,26 @@ describe('analyzeEachBody — transform unit', () => {
   // Built from text: the test transform would print these bodies with other spacing.
   const fromText = (block: string) => new Function('return (e) => {' + block + '}')() as never
 
+  test.each([' e.position.x += e.velocity.dx ', 'e.position.x+=e.velocity.dx', '{e.position.x+=e.velocity.dx}'])(
+    'a one-line body with no semicolon at its end runs compiled: %j',
+    (block) => {
+      const plan = analyzeEachBody(fromText(block), deps as never)!
+      const [position, velocity] = [Float32Array.of(1, 2), Float32Array.of(10, 20)]
+      const tracked: number[] = []
+      const factory = new Function('return (' + plan.factorySource + ')')() as (args: unknown) => (ctx: unknown) => void
+      factory({
+        views: [position, velocity],
+        arch: { rows: [5, 6] },
+        trackWrite: (index: number, id: number) => tracked.push(index, id),
+        tracking: { active: true },
+        handleIndex: (handle: number) => handle,
+        meta: { count: 2 },
+      })({})
+      expect([...position]).toEqual([11, 22])
+      expect(tracked).toEqual([5, 0, 6, 0])
+    },
+  )
+
   test.each([
     ['let n = 1; e.position.x = n+++e.velocity.dx', [0]],
     ['let n = 1; e.position.x = n---e.velocity.dx', [0]],
