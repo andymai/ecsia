@@ -1,0 +1,37 @@
+packages/core/CHANGELOG.md
+  s_16e4c3aefa66e5::t_82196fcc7ec11a 747
+packages/devtools/CHANGELOG.md
+  s_16e4c3aefa66e5::t_0fcdfb31a5468d 939
+packages/ecsia/CHANGELOG.md
+  s_16e4c3aefa66e5::t_64ba04ce40e724 377,925
+packages/react/CHANGELOG.md
+  s_16e4c3aefa66e5::t_a192d110218754 840
+packages/relations/CHANGELOG.md
+  s_16e4c3aefa66e5::t_04746c0354fff2 798
+packages/rollback/CHANGELOG.md
+  s_16e4c3aefa66e5::t_6de22804c4399c 154
+packages/scheduler/CHANGELOG.md
+  s_16e4c3aefa66e5::t_34ff52a6e124d5 886
+packages/schema/CHANGELOG.md
+  s_16e4c3aefa66e5::t_9ff00b0eaf4329 375
+packages/serialization/CHANGELOG.md
+  s_16e4c3aefa66e5::t_ed0633faa64326 904
+packages/three/CHANGELOG.md
+  s_16e4c3aefa66e5::t_ba4dfdcd1a01c6 886
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3092f79cd04a87da5be0f68d9a58af6a3f254752",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
