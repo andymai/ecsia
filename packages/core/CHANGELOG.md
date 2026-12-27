@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.6](https://github.com/andymai/ecsia/compare/core-v0.30.5...core-v0.30.6) (2026-12-27)
+
+
+### Bug Fixes
+
+* **core:** deliver an event to every observer when one disposes itself ([#241](https://github.com/andymai/ecsia/issues/241)) ([b7b5bf3](https://github.com/andymai/ecsia/commit/b7b5bf3f9ee4266b2d60ceb726fad6482c9eaa1a))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/schema bumped to 0.30.6
+
 ## [0.30.5](https://github.com/andymai/ecsia/compare/core-v0.30.4...core-v0.30.5) (2026-12-27)
 
 
