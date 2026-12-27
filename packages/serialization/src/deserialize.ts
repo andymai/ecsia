@@ -108,8 +108,8 @@ export function createSnapshotDeserializer(world: World, opts: DeserializeOption
     const schemaHash = cur.u32()
     if (schemaHash !== s.schemaHash()) {
       throw new Error(
-        'serialization: schemaHash mismatch — refusing to load. The snapshot was produced by a different ' +
-          'component schema; load it into a world built with the same components.',
+        `serialization: schemaHash mismatch — refusing to load (receiver ${s.schemaHash()}, snapshot ${schemaHash}). ` +
+          'The snapshot was produced by a different component schema; load it into a world built with the same components.',
       )
     }
     const tick = cur.u32()

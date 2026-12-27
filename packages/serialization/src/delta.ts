@@ -714,8 +714,8 @@ export function applyDelta(
   const schemaHash = cur.u32()
   if (schemaHash !== s.schemaHash()) {
     throw new Error(
-      'serialization: schemaHash mismatch — refusing to apply. The delta was produced by a different ' +
-        'component schema; apply it to a world built with the same components.',
+      `serialization: schemaHash mismatch — refusing to apply (receiver ${s.schemaHash()}, delta ${schemaHash}). ` +
+        'The delta was produced by a different component schema; apply it to a world built with the same components.',
     )
   }
   cur.u32() // baselineTick
