@@ -73,29 +73,28 @@ export function buildPinnedRunner<Ctx>(
   meta: BoundColumnsMeta,
   strides: readonly number[],
 ): (ctx: Ctx) => void {
-  const interpreted = factory(views, meta)
-  if (!CODEGEN_AVAILABLE) return interpreted
-  try {
-    // The real runner is the singleton of its OWN recompiled factory (specialized). The pre-flight
-    // validates a SEPARATELY-recompiled runner over scratch — same source, so faithful ⇒ the real
-    // runner is faithful too. (Reusing one recompiled factory for both would make it produce two
-    // closures and forfeit specialization — the very penalty codegen exists to avoid.)
-    const codegen = recompile(factory)(views, meta)
-    if (preflightMatches(factory, views, strides)) return codegen
-  } catch {
-    // recompile / factory-invoke threw (illegal closure, exotic source) → interpreted.
+  if (CODEGEN_AVAILABLE) {
+    try {
+      // The real runner is the singleton of its OWN recompiled factory (specialized). The pre-flight
+      // validates a SEPARATELY-recompiled runner over scratch — same source, so faithful ⇒ the real
+      // runner is faithful too. (Reusing one recompiled factory for both would make it produce two
+      // closures and forfeit specialization — the very penalty codegen exists to avoid.)
+      if (preflightMatches(factory, views, strides)) return recompile(factory)(views, meta)
+    } catch {
+      // recompile / factory-invoke threw (illegal closure, exotic source) → interpreted.
+    }
   }
-  return interpreted
+  return factory(views, meta)
 }
 
 /**
  * Run a recompiled runner and a fresh interpreted runner over IDENTICAL 1-row scratch clones of the
  * columns with the probe ctx, and compare. Equal ⇒ a recompile of this factory is faithful (and the
  * real runner, recompiled from the same source, is therefore faithful too). The real columns are
- * never touched. NOTE: this INVOKES the user's runner once over the scratch — a runner with effects
- * beyond its views (a global write, a ctx method call) fires/throws here; the contract is a pure SoA
- * loop reading values off ctx. A throw (e.g. an illegal outer-scope closure → ReferenceError) counts
- * as a mismatch and falls back to interpreted.
+ * never touched. NOTE: this INVOKES the user's runner twice over the scratch (the recompiled copy and
+ * the interpreted original) — a runner with effects beyond its views (a global write, a ctx method
+ * call) fires/throws here; the contract is a pure SoA loop reading values off ctx. A throw (e.g. an
+ * illegal outer-scope closure → ReferenceError) counts as a mismatch and falls back to interpreted.
  */
 function preflightMatches<Ctx>(
   factory: PinnedFactory<Ctx>,

@@ -147,7 +147,7 @@ const s = meta.strides[0]            // the first spec's slots-per-row
 for (let r = 0; r < meta.count; r++) pos[r * s] += dx[r] * dt
 ```
 
-One rule makes the codegen path kick in, and it is the natural shape anyway:
+Two rules make the codegen path safe, and they are the natural shape anyway:
 
 - **Your factory must be self-contained** — it may close over nothing from the surrounding scope.
   ecsia re-evaluates your factory's own source to compile each archetype's loop, and that fresh copy
@@ -156,6 +156,10 @@ One rule makes the codegen path kick in, and it is the natural shape anyway:
   reaches outside itself still works — it just runs the plain interpreted loop instead of the compiled
   one. `meta.count` is read inside the loop (the live entity count); spawning and despawning never
   re-invoke the factory.
+- **Your factory and your runner must have no side effects** beyond the views. To build one compiled
+  loop, ecsia calls the factory three times: one time on the real columns, and two times on a one-row
+  scratch copy, where it also runs both runners to make sure that the compiled copy gives the same
+  result. This happens for each matched archetype, and again when a column grows.
 
 The trade-offs are the same as `eachChunk`: writes through the bound arrays bypass the write log, so
 `.changed()` filters and observers will not see them, and structural changes during `run()` follow

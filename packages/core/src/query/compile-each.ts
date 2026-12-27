@@ -64,8 +64,10 @@ export interface EachAnalyzeDeps {
 // Statements we refuse to compile (see header). Word-boundaried for keywords; literal for operators. A
 // match anywhere in the BODY BLOCK (not the outer signature — its own `=>` is fine) forces the proxy
 // fallback. Local `const`/`let` are allowed: they keep the body straight-line. A nested `=>`/`function`
-// (closures), control flow, short-circuit, and spread all bail.
-const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|in|instanceof|typeof)\b|=>|\?|&&|\|\||\.\.\.|`/
+// (closures), control flow, short-circuit, and spread all bail. So do `var`, which would keep its value
+// from one entity to the next, and `arguments`, `this` and `eval`, which mean something else in the loop. A
+// class or method body does not run where it is written, so its writes are not writes of the row.
+const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|with|in|instanceof|typeof|var|class|arguments|this|eval)\b|\)\s*\{|=>|\?|&&|\|\||\.\.\.|`/
 // EVERY identifier the generated loop introduces is `__`-prefixed (`__v0`, `__trackWrite`, `__ctx`, …).
 // So a single guard — reject ANY double-underscore in the body — makes a user local collision impossible:
 // it can never shadow a generated name (which would silently corrupt under sloppy-mode `new Function`).
@@ -74,11 +76,25 @@ const RESERVED = /__/
 // miss it (silent `.changed()` divergence). `]=`/`}=` is the LHS-bracket signature; bail on it.
 const DESTRUCTURE_ASSIGN = /[\]}]\s*=(?!=)/
 // A regex literal could spell a real `e.comp.field` that string-rewriting would corrupt. A `/` right after
-// an operator/open-bracket starts a regex (division's `/` follows a value: identifier/`)`/`]`/number), so
-// this flags regex literals without bailing on division.
-const REGEX_LITERAL = /[=(,:[!&|?{;+\-*%<>~^]\s*\//
+// an operator/open-bracket, or at the start of the block or after a nested block, starts a regex
+// (division's `/` follows a value: identifier/`)`/`]`/number), so this flags regex literals without
+// bailing on division.
+const REGEX_LITERAL = /(?:^|[=(,:[!&|?{};+\-*%<>~^])\s*\//
 
 const ASSIGN_OPS = ['>>>=', '<<=', '>>=', '**=', '&&=', '||=', '??=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=']
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/
+
+/**
+ * True when `before` ends with a `++`/`--` that applies to what comes after it. JavaScript reads
+ * `n+++x` as `n++ + x`, and reads a `++` on the same line as the value before it as that value's own.
+ */
+function endsWithPrefixStep(before: string): boolean {
+  const run = /(\+{2,}|-{2,})\s*$/.exec(before)
+  if (run === null || (run[1] as string).length % 2 !== 0) return false
+  const value = /[\p{ID_Continue}$)\]](\s*)$/u.exec(before.slice(0, run.index))
+  return value === null || LINE_BREAK.test(value[1] as string)
+}
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -130,6 +146,7 @@ function parseFn(src: string): Params | null {
   } else {
     const lp = s.indexOf('(')
     if (lp === -1) return null
+    if (s.slice(0, lp).includes('*')) return null // a call of a generator function does not run its body
     const rp = s.indexOf(')', lp)
     if (rp === -1) return null
     paramsRaw = s.slice(lp + 1, rp)
@@ -171,7 +188,6 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
   const specs: EachViewSpec[] = []
   const specIndex = new Map<string, number>() // "comp.field" -> views[] index (dedups repeat accesses)
   const writtenIds = new Set<number>()
-  const idByName = new Map<string, number>()
 
   const accessRe = new RegExp(escapeRe(eParam) + '\\s*\\.\\s*([A-Za-z_$][\\w$]*)\\s*\\.\\s*([A-Za-z_$][\\w$]*)', 'g')
   let transformed = ''
@@ -198,15 +214,24 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
       k = specs.length
       specs.push({ def, field, colIndex })
       specIndex.set(key, k)
-      idByName.set(compName, id)
     }
 
     // Write detection: an assignment operator (or pre/post ++/--) on this access marks the component
     // written. Straight-line bodies guarantee the write always runs, so the after-body trackWrite is exact.
-    const rest = block.slice(accessRe.lastIndex).replace(/^\s+/, '')
-    const postInc = rest.startsWith('++') || rest.startsWith('--')
-    const preInc = /(?:\+\+|--)\s*$/.test(block.slice(0, m.index)) // prefix ++/-- (any whitespace)
-    let isWrite = postInc || preInc
+    let head = block.slice(0, m.index)
+    let tail = block.slice(accessRe.lastIndex)
+    // `(e.pos.x) = 1` and `++(e.pos.x)` write too: look past the parentheses around the access.
+    while (/\(\s*$/.test(head) && /^\s*\)/.test(tail)) {
+      head = head.replace(/\(\s*$/, '')
+      tail = tail.replace(/^\s*\)/, '')
+    }
+    const rest = tail.replace(/^\s+/, '')
+    // `++(e.pos.x).foo` writes to `foo`, not to the field.
+    if (/^[.[(]/.test(rest)) return null
+    // After a line break, a `++`/`--` is a prefix of the next statement.
+    const postInc =
+      (rest.startsWith('++') || rest.startsWith('--')) && !LINE_BREAK.test(tail.slice(0, tail.length - rest.length))
+    let isWrite = postInc || endsWithPrefixStep(head)
     if (!isWrite) {
       for (const op of ASSIGN_OPS) {
         if (rest.startsWith(op)) {
@@ -274,7 +299,7 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
       'const __rows=__arch.rows;' +
       'for(let __i=0;__i<__count;__i++){' +
       transformed +
-      'const __ix=__handleIndex(__rows[__i]);' +
+      ';const __ix=__handleIndex(__rows[__i]);' +
       writeIds.map((id) => '__trackWrite(__ix,' + id + ');').join('') +
       '}'
     loopSource = 'if(__tracking.active){' + trackedLoop + '}else{' + cleanLoop + '}'
