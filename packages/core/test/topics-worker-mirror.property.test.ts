@@ -1,9 +1,9 @@
 // PROPERTY — the worker-visible topic mirrors. Worker-side consume reads ONLY three SAB surfaces:
-// the canonical ring, the hdr region [tail, head, baseSeq], and its cursor-table slot. This suite
+// the canonical ring, the hdr region [headRel, baseRel], and its cursor-table slot. This suite
 // hammers the store with random serial-slot traffic (outside-update bursts, staged merges, frame
 // resets, reader consumption both main-path and worker-path) and asserts after EVERY mutation:
 //
-//   1. hdr words mirror the store's (tail, head, baseSeq) exactly;
+//   1. hdr words mirror the store's (head - tail, tail - baseSeq) exactly;
 //   2. the retained stream contains NO spill — everything a worker could be pointed at lives in
 //      the ring (the fold-at-serial-slot invariant);
 //   3. a worker-style read — decode rows [cursorSlot, head) straight off the ring via the hdr —

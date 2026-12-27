@@ -37,10 +37,16 @@ jobs:
       - name: Type-check documentation snippets
         run: pnpm docs:check
 
+      - name: Test (unit + property + worker + type-level)
+        if: matrix.node != 24
+        run: pnpm test
+
       - name: Test (unit + property + worker + type-level, coverage-gated)
-        run: pnpm test -- --coverage
+        if: matrix.node == 24
+        run: pnpm test --coverage
 
       - name: Bundle-size budget (tree-shaken min+gzip)
+        if: matrix.node == 22
         run: pnpm size
 
   # ---------------------------------------------------------------------------

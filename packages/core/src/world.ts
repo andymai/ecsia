@@ -471,13 +471,11 @@ export function createWorld(options: WorldOptions = {}): World {
   // registry + schemaHash like any user component, so both sides of a snapshot must agree on the
   // flag. Per-world because registerComponentId binds a def to one world.
   const prefabDef = resolved.prefabs ? (defineTag('ecsia:Prefab') as ComponentDef<Schema>) : null
-  if (IS_DEV) {
-    // "ecsia:" is the built-ins' stable serialization namespace ("ecsia:Prefab", "ecsia:IsA");
-    // a user component squatting on it would collide in the name-keyed snapshot registry.
-    for (const def of resolved.components as readonly ComponentDef<Schema>[]) {
-      if (def.name.startsWith('ecsia:')) {
-        throw new ConfigError(`component name '${def.name}' uses the reserved "ecsia:" prefix (ecsia built-in serialization names)`)
-      }
+  // "ecsia:" is the built-ins' stable serialization namespace ("ecsia:Prefab", "ecsia:IsA");
+  // a user component squatting on it would collide in the name-keyed snapshot registry.
+  for (const def of resolved.components as readonly ComponentDef<Schema>[]) {
+    if (def.name.startsWith('ecsia:')) {
+      throw new ConfigError(`component name '${def.name}' uses the reserved "ecsia:" prefix (ecsia built-in serialization names)`)
     }
   }
   const userComponents: readonly ComponentDef<Schema>[] =
