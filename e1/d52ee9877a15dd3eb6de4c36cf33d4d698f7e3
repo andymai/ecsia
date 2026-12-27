@@ -1,0 +1,21 @@
+packages/relations/src/runtime.ts
+  s_16e4c3aefa66e5::t_e0911ff8e5cdf2 141,745-746
+website/guide/relations.md
+  s_16e4c3aefa66e5::t_e1bb32bfd6b543 137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e1d52ee9877a15dd3eb6de4c36cf33d4d698f7e3",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
