@@ -229,6 +229,49 @@ describe('replication — a damaged baseline poisons the receiver until a good o
   })
 })
 
+describe('replication — the remap after a baseline that throws', () => {
+  it('holds no entity of the old world, also when the load reuses its handles', () => {
+    const P = defP()
+    const src = createWorld({ components: [P] })
+    const dst = createWorld({ components: [defP()], generationBits: 0 })
+    const stream = createReplicationStream(src)
+    const receiver = createReplicationReceiver(dst)
+    const first = src.spawnWith(P)
+    receiver.apply(stream.baseline())
+    const local = receiver.remap.get(first) as EntityHandle
+
+    src.advanceTick()
+    src.despawn(first)
+    src.spawnWith(P)
+    const damaged = stream.baseline()
+    expect(() => receiver.apply({ ...damaged, bytes: damaged.bytes.subarray(0, damaged.bytes.byteLength - 4) })).toThrow()
+    expect(dst.isAlive(local)).toBe(true) // without generations the new entity has the old handle
+    expect([...receiver.remap]).toEqual([])
+  })
+
+  it('stays as it was when the baseline is refused at its header', () => {
+    const { P, src, dst, stream, receiver } = pair()
+    const gone = src.spawnWith(P)
+    src.spawnWith(P)
+    receiver.apply(stream.baseline())
+    src.advanceTick()
+    src.despawn(gone)
+    src.spawnWith(P)
+    const delta = stream.tick()
+    const valueSection = new DataView(delta.bytes.buffer, delta.bytes.byteOffset).getUint32(24, true)
+    const truncated = { ...delta, bytes: delta.bytes.slice(0, valueSection - 1) } // the despawn applies, the spawn throws
+    expect(receiver.apply(truncated)).toMatchObject({ applied: false, needBaseline: true })
+    const before = [...receiver.remap]
+    expect(before.map(([, local]) => dst.isAlive(local))).toEqual([false, true])
+
+    const baseline = stream.baseline()
+    const bytes = baseline.bytes.slice()
+    bytes[0] = 0
+    expect(() => receiver.apply({ ...baseline, bytes })).toThrow(/bad magic/)
+    expect([...receiver.remap]).toEqual(before)
+  })
+})
+
 describe('replication — journal gap forces a baseline (G3)', () => {
   it('structural churn beyond the journal window degrades tick() to kind "baseline", and the next delta chains', () => {
     const P = defP()
