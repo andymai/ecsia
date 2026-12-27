@@ -13,13 +13,14 @@
 // reordered message means resync via a fresh baseline — there is no ack-based re-emission, and
 // an unappliable message is refused whole. The one exception is a corrupt payload that throws
 // MID-apply: that leaves partially-applied state, so the receiver poisons itself (every delta
-// answers needBaseline) until a baseline's replace-load heals it.
+// answers needBaseline) until a good baseline's replace-load heals it.
 
 import type { EntityHandle } from '@ecsia/schema'
 import type { World } from '@ecsia/core'
 import { WriteCursor, ReadCursor } from './cursor.js'
 import { createSnapshotSerializer } from './snapshot.js'
 import { createSnapshotDeserializer } from './deserialize.js'
+import type { DeserializeResult } from './deserialize.js'
 import { createDeltaSerializer, applyDelta, releaseStaleTenants, selectByEpsilon } from './delta.js'
 import type { ArchShadow, DeltaOptions, EpsilonSelection } from './delta.js'
 import { createStateView, gatherSharedChangeset } from './interest.js'
@@ -250,7 +251,9 @@ export interface ReplicationReceiver {
    * CORRUPT PAYLOAD: a delta whose bytes throw mid-apply leaves PARTIALLY-APPLIED state (its
    * structural ops may have landed before the bad bytes were hit), and only a baseline's full
    * replace-load heals it. `apply` catches the throw, answers `needBaseline: true`, and refuses
-   * every subsequent delta the same way until a baseline rebases the world.
+   * every subsequent delta the same way until a baseline rebases the world. A baseline that throws
+   * makes `apply` throw: the world can be empty or partly loaded, `remap` keeps only the entities
+   * that are still alive, and deltas are refused in the same way until a good baseline arrives.
    */
   apply(msg: ReplicationMessage): ReplicationApplyResult
   /** The stream-lifetime producer→receiver entity remap, owned by the receiver (G4). */
@@ -279,8 +282,8 @@ export function createReplicationReceiver(world: World, opts: ReplicationReceive
   const deser = createSnapshotDeserializer(world, decompressOpts)
   const remap = new Map<EntityHandle, EntityHandle>()
   let lastAppliedTick = -1
-  // Set when a delta threw mid-apply: the world holds partially-applied state that only a
-  // baseline's replace-load can heal, so every delta is refused until one arrives.
+  // Set when a delta or a baseline threw mid-apply: the world holds partially-applied state that
+  // only a baseline's replace-load can heal, so every delta is refused until one arrives.
   let poisoned = false
 
   return {
@@ -292,7 +295,14 @@ export function createReplicationReceiver(world: World, opts: ReplicationReceive
         )
       }
       if (msg.kind === 'baseline') {
-        const result = deser.load(msg.bytes, 'replace')
+        let result: DeserializeResult
+        try {
+          result = deser.load(msg.bytes, 'replace')
+        } catch (err) {
+          poisoned = true
+          for (const [producer, local] of remap) if (!world.isAlive(local)) remap.delete(producer)
+          throw err
+        }
         // Rebase: the load minted all-new handles, so prior remap entries are dead. The Map
         // identity is preserved (callers may hold the `remap` reference).
         remap.clear()

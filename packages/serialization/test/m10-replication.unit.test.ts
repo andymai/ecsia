@@ -181,6 +181,52 @@ describe('replication — a corrupt delta poisons the receiver until a baseline 
   })
 })
 
+describe('replication — a damaged baseline poisons the receiver until a good one heals it', () => {
+  it('a truncated baseline throws; the delta of the same flush is refused; a good baseline recovers', () => {
+    const { P, src, R, dst, stream, receiver } = pair()
+    const a = src.spawnWith(P)
+    const b = src.spawnWith(P)
+    const remapRef = receiver.remap
+    expect(receiver.apply(stream.baseline()).applied).toBe(true)
+    const staleA = receiver.remap.get(a) as EntityHandle
+
+    src.advanceTick()
+    ;(src.entity(a).write(P) as { x: number }).x = 1
+    const next = stream.tick()
+    const damaged = stream.baseline()
+    const truncated: typeof damaged = { ...damaged, bytes: damaged.bytes.subarray(0, damaged.bytes.byteLength - 4) }
+    expect(() => receiver.apply(truncated)).toThrow()
+    expect(dst.isAlive(staleA)).toBe(false) // the load cleared the world before it hit the damage
+
+    expect(receiver.apply(next)).toMatchObject({ applied: false, needBaseline: true })
+    expect([...receiver.remap.values()].filter((h) => !dst.isAlive(h))).toEqual([])
+
+    expect(receiver.apply(stream.baseline()).applied).toBe(true)
+    expect(receiver.remap).toBe(remapRef)
+    expect([...receiver.remap.keys()].sort()).toEqual([a, b].sort())
+    expect((dst.entity(receiver.remap.get(a) as EntityHandle).read(R) as { x: number }).x).toBe(1)
+    src.advanceTick()
+    ;(src.entity(a).write(P) as { x: number }).x = 2
+    expect(receiver.apply(stream.tick()).applied).toBe(true)
+    expect((dst.entity(receiver.remap.get(a) as EntityHandle).read(R) as { x: number }).x).toBe(2)
+  })
+
+  it('a baseline that is refused at its header keeps the world and the remap', () => {
+    const { P, src, dst, stream, receiver } = pair()
+    const a = src.spawnWith(P)
+    receiver.apply(stream.baseline())
+    const localA = receiver.remap.get(a) as EntityHandle
+    const good = stream.baseline()
+    const bytes = good.bytes.slice()
+    bytes[0] = 0
+    expect(() => receiver.apply({ ...good, bytes })).toThrow(/bad magic/)
+    expect(dst.isAlive(localA)).toBe(true)
+    expect(receiver.remap.get(a)).toBe(localA)
+    src.advanceTick()
+    expect(receiver.apply(stream.tick())).toMatchObject({ applied: false, needBaseline: true })
+  })
+})
+
 describe('replication — journal gap forces a baseline (G3)', () => {
   it('structural churn beyond the journal window degrades tick() to kind "baseline", and the next delta chains', () => {
     const P = defP()
