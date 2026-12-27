@@ -24,6 +24,8 @@ export interface ColdStore {
   readonly rowOf: Map<number, number>
   /** entityIndex → its cold archetype id (so resolveLocation still yields an ArchetypeId). */
   readonly archOf: Map<number, ArchetypeId>
+  /** The inverse of archOf: cold archetype id → the entity indices in it. */
+  readonly residentsOf: Map<ArchetypeId, Set<number>>
   /** entityIndex → the full EntityHandle occupying the cold slot (for promotion's hot row list). */
   readonly handleOf: Map<number, number>
   /** Next free row per component block. */
@@ -39,6 +41,7 @@ export function makeColdStore(): ColdStore {
     blocks: new Map(),
     rowOf: new Map(),
     archOf: new Map(),
+    residentsOf: new Map(),
     handleOf: new Map(),
     nextRow: new Map(),
     freeRows: new Map(),
@@ -96,6 +99,20 @@ export function coldAllocRow(cold: ColdStore, entityIndex: number, c: ComponentI
   return next
 }
 
+/** Record that `entityIndex` is in cold archetype `archetypeId`, moving it out of a prior cold one. */
+export function coldPlace(cold: ColdStore, entityIndex: number, handle: number, archetypeId: ArchetypeId): void {
+  const from = cold.archOf.get(entityIndex)
+  if (from !== undefined && from !== archetypeId) cold.residentsOf.get(from)?.delete(entityIndex)
+  let residents = cold.residentsOf.get(archetypeId)
+  if (residents === undefined) {
+    residents = new Set()
+    cold.residentsOf.set(archetypeId, residents)
+  }
+  residents.add(entityIndex)
+  cold.archOf.set(entityIndex, archetypeId)
+  cold.handleOf.set(entityIndex, handle >>> 0)
+}
+
 /** The cold block row for (entityIndex, componentId), or -1 if absent. */
 export function coldRowOf(cold: ColdStore, entityIndex: number, c: ComponentId): number {
   return cold.rowOf.get(coldKey(entityIndex, c as number)) ?? -1
@@ -105,7 +122,7 @@ export function coldRowOf(cold: ColdStore, entityIndex: number, c: ComponentId):
  * Reclaim the cold rows this entity holds for the components in `comps`, returning each to its
  * block's free-list. Stale (index,componentId) mappings would otherwise leak monotonically and
  * survive generational index reuse. When `dropEntity` (the entity is leaving the cold store
- * entirely — despawn or promotion to a hot archetype) also drop its archOf/handleOf entries.
+ * entirely — despawn or promotion to a hot archetype) also drop its archOf/residentsOf/handleOf entries.
  */
 export function coldReclaim(
   cold: ColdStore,
@@ -127,6 +144,8 @@ export function coldReclaim(
     free.push(row)
   }
   if (dropEntity) {
+    const from = cold.archOf.get(entityIndex)
+    if (from !== undefined) cold.residentsOf.get(from)?.delete(entityIndex)
     cold.archOf.delete(entityIndex)
     cold.handleOf.delete(entityIndex)
   }

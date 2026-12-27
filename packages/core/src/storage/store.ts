@@ -21,7 +21,7 @@ import {
 } from './signature.js'
 import type { Archetype } from './archetype.js'
 import { attachHotColumns, makeArchetype } from './archetype.js'
-import { makeColdStore, coldAllocRow, coldRowOf, coldReclaim } from './cold-store.js'
+import { makeColdStore, coldAllocRow, coldPlace, coldRowOf, coldReclaim } from './cold-store.js'
 import type { ColdStore } from './cold-store.js'
 
 // EMPTY_ARCHETYPE_ID is dense id 0: a REAL archetype (the empty signature), distinct from the
@@ -247,8 +247,7 @@ export class ArchetypeStore {
 
   #coldAllocRow(arch: Archetype, handle: number): number {
     const index = this.#deps.handleIndex(handle)
-    this.cold.archOf.set(index, arch.id)
-    this.cold.handleOf.set(index, handle >>> 0)
+    coldPlace(this.cold, index, handle, arch.id)
     for (let i = 0; i < arch.signature.length; i++) {
       const c = arch.signature[i] as number as ComponentId
       // Cold rows are keyed per (entityIndex, componentId), NOT per archetype. A cold→cold migration
@@ -526,10 +525,7 @@ export class ArchetypeStore {
 
     // Snapshot the resident cold entities BEFORE flipping the flag — their data lives in the shared
     // overflow blocks keyed (entityIndex, componentId), addressed via cold.rowOf.
-    const residents: number[] = []
-    for (const [entityIndex, archId] of this.cold.archOf) {
-      if ((archId as number) === (arch.id as number)) residents.push(entityIndex)
-    }
+    const residents = [...(this.cold.residentsOf.get(arch.id) ?? [])]
 
     attachHotColumns(arch, {
       buffers: this.#deps.buffers,
@@ -566,6 +562,7 @@ export class ArchetypeStore {
       coldReclaim(this.cold, entityIndex, arch.signature as unknown as Iterable<number>)
       this.#deps.record.commitRecord(entityIndex, arch.id as number, newRow)
     }
+    this.cold.residentsOf.delete(arch.id)
   }
 }
 
