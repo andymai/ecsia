@@ -20,7 +20,7 @@ import type { World } from '@ecsia/core'
 import { WriteCursor, ReadCursor } from './cursor.js'
 import { createSnapshotSerializer } from './snapshot.js'
 import { createSnapshotDeserializer } from './deserialize.js'
-import { createDeltaSerializer, applyDelta, selectByEpsilon } from './delta.js'
+import { createDeltaSerializer, applyDelta, releaseStaleTenants, selectByEpsilon } from './delta.js'
 import type { ArchShadow, DeltaOptions, EpsilonSelection } from './delta.js'
 import { createStateView, gatherSharedChangeset } from './interest.js'
 import type { SharedChangeset, StateView, StateViewOptions } from './interest.js'
@@ -159,7 +159,9 @@ export function createReplicationStream(world: World, opts: ReplicationStreamOpt
     const shared = gatherShared()
     if (fieldMasks !== undefined && fieldMasksTick === shared.target) return fieldMasks
     const out = new Map<number, EpsilonSelection>()
-    for (const a of s.archetypes()) {
+    const archs = s.archetypes()
+    releaseStaleTenants(archs, fieldShadow, shared.records)
+    for (const a of archs) {
       const allRows = shared.changedRowsByArch.get(a.id)
       if (allRows === undefined || allRows.length === 0) continue
       out.set(a.id, selectByEpsilon(a, allRows, fieldShadow, 0, true))

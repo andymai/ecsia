@@ -70,6 +70,78 @@ describe('epsilon shadow follows entity identity', () => {
     expect(dst.world.entity(mc).read(dst.P).x).toBeCloseTo(7.2, 4)
   })
 
+  describe.each(['component', 'field'] as const)('archetype migration, %s granularity', (granularity) => {
+    const mkQ = () => {
+      const P = defineComponent({ x: 'f32' }, { name: 'P' }) as ComponentDef<Schema>
+      const Q = defineComponent({ q: 'f32' }, { name: 'Q' }) as ComponentDef<Schema>
+      return { P, Q, world: createWorld({ components: [P, Q] }) }
+    }
+    const rig = () => {
+      const src = mkQ()
+      const dst = mkQ()
+      const e = src.world.spawnWith(src.P)
+      const other = src.world.spawnWith(src.P, src.Q)
+      const res = createSnapshotDeserializer(dst.world).load(createSnapshotSerializer(src.world).snapshot(), 'replace')
+      const remap = res.remap as Map<EntityHandle, EntityHandle>
+      const ser = createDeltaSerializer(src.world, src.world.currentTick(), { epsilon: 0.5, granularity })
+      const frame = (mutate: () => void): void => {
+        src.world.advanceTick()
+        mutate()
+        applyDelta(dst.world, ser.delta(), remap)
+      }
+      const x = (h: EntityHandle): number => (dst.world.entity(remap.get(h) as EntityHandle).read(dst.P) as { x: number }).x
+      const setX = (h: EntityHandle, v: number): void => void ((src.world.entity(h).write(src.P) as { x: number }).x = v)
+      return { src, e, other, frame, x, setX }
+    }
+
+    test('an entity that takes over a row with a near value still converges', () => {
+      const { src, e, other, frame, x, setX } = rig()
+      frame(() => {
+        setX(e, 100)
+        setX(other, 0)
+      })
+      frame(() => {
+        src.world.despawn(other)
+        src.world.add(e, src.Q) // lands in the row whose shadow holds the other entity's 0
+        setX(e, 0.25)
+      })
+      expect(x(e)).toBeCloseTo(0.25, 5)
+    })
+
+    test('an entity that comes back to its old row with a near value still converges', () => {
+      const { src, e, frame, x, setX } = rig()
+      frame(() => setX(e, 0))
+      frame(() => {
+        src.world.add(e, src.Q)
+        setX(e, 100)
+      })
+      expect(x(e)).toBeCloseTo(100, 4)
+      frame(() => {
+        src.world.remove(e, src.Q) // the first row still has this entity's 0 in its shadow
+        setX(e, 0.25)
+      })
+      expect(x(e)).toBeCloseTo(0.25, 5)
+    })
+
+    test('a component removed and added again in one window still converges', () => {
+      const { src, e, frame, x, setX } = rig()
+      frame(() => setX(e, 5))
+      frame(() => {
+        src.world.remove(e, src.P)
+        src.world.add(e, src.P) // the receiver's copy restarts from the default 0
+      })
+      expect(x(e)).toBe(0)
+      frame(() => setX(e, 5.2)) // within epsilon of the 5 from before the remove
+      expect(x(e)).toBeCloseTo(5.2, 4)
+      frame(() => {
+        src.world.remove(e, src.P)
+        src.world.add(e, src.P)
+        setX(e, 5.2)
+      })
+      expect(x(e)).toBeCloseTo(5.2, 4)
+    })
+  })
+
   // Growing an archetype reallocates the shadow column, and `fresh` is COLUMN-scoped: the call that
   // observes the growth reports every candidate row as changed, not just the appended one. The
   // consequence is an over-send (a within-tolerance row emits once), never a drop — which is what
