@@ -57,7 +57,9 @@ function isComponentDef(value: unknown): value is ComponentDef<Schema> {
 /** A Pair query term (rel.Pair(R, target|Wildcard)) — carries the relation whose pair-add/remove
  * events gate the query's membership. Distinct from a component-wrapper term by its `relation` field. */
 function isPairTerm(term: unknown): term is { relation: { id: number; name?: string } } {
-  return typeof term === 'object' && term !== null && 'relation' in term && 'target' in term
+  if (typeof term !== 'object' || term === null || !('relation' in term) || !('target' in term)) return false
+  const relation = term.relation
+  return typeof relation === 'object' && relation !== null && 'id' in relation && typeof relation.id === 'number'
 }
 
 /**
