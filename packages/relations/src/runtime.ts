@@ -138,7 +138,7 @@ export interface RelationsApi {
    * points at `target` through several relations. Reads the same target→subjects index the
    * despawn cascade uses — the typed form is O(1) to the subject set; the wildcard form is
    * O(R) bucket lookups (R = registered relations) — never an entity scan. When the loop body
-   * mutates pairs (despawn / removePair / exclusive re-target), snapshot first
+   * mutates pairs (despawn / addPair / removePair / exclusive re-target), snapshot first
    * (`[...rel.subjectsOf(Wildcard, t)]`), then mutate — the cascade discipline.
    */
   subjectsOf(relation: RelationDef<Schema | void> | WildcardToken, target: EntityHandle): Iterable<EntityHandle>
@@ -742,7 +742,8 @@ export function createRelations(world: World): RelationsApi {
     // each subject once. Pre-scan O(R) for relations holding a bucket; the dedup set is allocated
     // only when a SECOND one does — the common single-relation walk iterates the live bucket with
     // no allocation. `seen` records every actually-yielded handle BEFORE the yield (not a snapshot
-    // of the first bucket), so dedup stays exact when the loop body mutates pairs mid-iteration.
+    // of the first bucket), so a pair removed mid-iteration cannot bring its subject back. A pair
+    // ADDED mid-iteration can: a relation that gains its first bucket after the pre-scan has no set.
     let holders = 0
     for (const rt of relations) if (rt.backref.has(tIdx)) holders++
     const seen: Set<EntityHandle> | null = holders >= 2 ? new Set() : null
