@@ -68,7 +68,11 @@ export interface SchedulerHandle {
    * registration order MUST match the plan's SystemId order (the test rig wires this).
    */
   updateThreaded(pool: RoundDispatcher, dt?: number): Promise<void>
-  /** Terminate the scheduler-owned worker pool, if one was auto-created. Idempotent. */
+  /**
+   * Terminate the scheduler-owned worker pool, if one was auto-created. Idempotent. A later
+   * `update()` starts a new pool. A scheduler that fell back to the synchronous path stays on it,
+   * also after `dispose()`: create a new scheduler to try workers again.
+   */
   dispose(): Promise<void>
 }
 
