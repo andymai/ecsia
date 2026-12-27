@@ -19,7 +19,7 @@ import type { EntityHandle } from '@ecsia/schema'
 import type { World } from '@ecsia/core'
 import { WriteCursor, ReadCursor } from './cursor.js'
 import { createSnapshotSerializer } from './snapshot.js'
-import { createSnapshotDeserializer } from './deserialize.js'
+import { createSnapshotLoader } from './deserialize.js'
 import type { DeserializeResult } from './deserialize.js'
 import { createDeltaSerializer, applyDelta, releaseStaleTenants, selectByEpsilon } from './delta.js'
 import type { ArchShadow, DeltaOptions, EpsilonSelection } from './delta.js'
@@ -252,8 +252,9 @@ export interface ReplicationReceiver {
    * structural ops may have landed before the bad bytes were hit), and only a baseline's full
    * replace-load heals it. `apply` catches the throw, answers `needBaseline: true`, and refuses
    * every subsequent delta the same way until a baseline rebases the world. A baseline that throws
-   * makes `apply` throw: the world can be empty or partly loaded, `remap` keeps only the entities
-   * that are still alive, and deltas are refused in the same way until a good baseline arrives.
+   * makes `apply` throw. When its header is refused, the world and the chain stay as they were. After
+   * the header, the world can be empty or partly loaded, `remap` keeps only the entities that are
+   * still alive, and deltas are refused in the same way until a good baseline arrives.
    */
   apply(msg: ReplicationMessage): ReplicationApplyResult
   /** The stream-lifetime producer→receiver entity remap, owned by the receiver (G4). */
@@ -279,7 +280,7 @@ export function createReplicationReceiver(world: World, opts: ReplicationReceive
     ...(opts.compressors !== undefined ? { compressors: opts.compressors } : {}),
     ...(opts.maxBytes !== undefined ? { maxBytes: opts.maxBytes } : {}),
   }
-  const deser = createSnapshotDeserializer(world, decompressOpts)
+  const loadSnapshot = createSnapshotLoader(world, decompressOpts)
   const remap = new Map<EntityHandle, EntityHandle>()
   let lastAppliedTick = -1
   // Set when a delta or a baseline threw mid-apply: the world holds partially-applied state that
@@ -297,9 +298,10 @@ export function createReplicationReceiver(world: World, opts: ReplicationReceive
       if (msg.kind === 'baseline') {
         let result: DeserializeResult
         try {
-          result = deser.load(msg.bytes, 'replace')
+          result = loadSnapshot(msg.bytes, 'replace', () => {
+            poisoned = true
+          })
         } catch (err) {
-          poisoned = true
           for (const [producer, local] of remap) if (!world.isAlive(local)) remap.delete(producer)
           throw err
         }

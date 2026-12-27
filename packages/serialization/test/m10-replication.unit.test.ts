@@ -211,8 +211,8 @@ describe('replication — a damaged baseline poisons the receiver until a good o
     expect((dst.entity(receiver.remap.get(a) as EntityHandle).read(R) as { x: number }).x).toBe(2)
   })
 
-  it('a baseline that is refused at its header keeps the world and the remap', () => {
-    const { P, src, dst, stream, receiver } = pair()
+  it('a baseline that is refused at its header keeps the world, the remap and the chain', () => {
+    const { P, src, R, dst, stream, receiver } = pair()
     const a = src.spawnWith(P)
     receiver.apply(stream.baseline())
     const localA = receiver.remap.get(a) as EntityHandle
@@ -223,7 +223,9 @@ describe('replication — a damaged baseline poisons the receiver until a good o
     expect(dst.isAlive(localA)).toBe(true)
     expect(receiver.remap.get(a)).toBe(localA)
     src.advanceTick()
-    expect(receiver.apply(stream.tick())).toMatchObject({ applied: false, needBaseline: true })
+    ;(src.entity(a).write(P) as { x: number }).x = 3
+    expect(receiver.apply(stream.tick())).toMatchObject({ applied: true, needBaseline: false })
+    expect((dst.entity(localA).read(R) as { x: number }).x).toBe(3)
   })
 })
 
