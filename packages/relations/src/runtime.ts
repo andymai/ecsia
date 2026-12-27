@@ -1091,7 +1091,7 @@ export function createRelations(world: World): RelationsApi {
   }
 
   /**
-   * The full ancestor index set, the spawned-from prefab first. definePrefab records ancestors
+   * The full ancestor index set, `prefab` itself first. definePrefab records ancestors
    * transitively, so for API-built chains this reads the direct signature; the walk + visited set
    * exist so a manually-created `addPair(e, IsA, t)` cycle terminates. Diamonds are normal under
    * transitive recording — only a true back-edge (a node still on the walk path) warns.
@@ -1101,23 +1101,24 @@ export function createRelations(world: World): RelationsApi {
     const out: number[] = [startIdx]
     const visited = new Set<number>([startIdx])
     const onPath = new Set<number>([startIdx])
-    const visit = (idx: number): void => {
-      for (const tIdx of isaTargetIndicesOf(idx)) {
-        if (onPath.has(tIdx)) {
-          if (IS_DEV) {
-            console.warn('[ecsia] spawnFrom: IsA cycle detected while collecting the ancestor set — the revisited edge is skipped')
-          }
-          continue
+    // An explicit stack: a chain of thousands of addPair links would overflow the call stack.
+    const path = [{ idx: startIdx, targets: isaTargetIndicesOf(startIdx), next: 0 }]
+    for (let top = path.at(-1); top !== undefined; top = path.at(-1)) {
+      const tIdx = top.targets[top.next++]
+      if (tIdx === undefined) {
+        onPath.delete(top.idx)
+        path.pop()
+      } else if (onPath.has(tIdx)) {
+        if (IS_DEV) {
+          console.warn('[ecsia] prefab: IsA cycle detected while collecting the ancestor set — the revisited edge is skipped')
         }
-        if (visited.has(tIdx)) continue
+      } else if (!visited.has(tIdx)) {
         visited.add(tIdx)
         out.push(tIdx)
         onPath.add(tIdx)
-        visit(tIdx)
-        onPath.delete(tIdx)
+        path.push({ idx: tIdx, targets: isaTargetIndicesOf(tIdx), next: 0 })
       }
     }
-    visit(startIdx)
     return out
   }
 
@@ -1324,10 +1325,10 @@ export function createRelations(world: World): RelationsApi {
     }
     const { defs: initDefs, values: initValues } = splitInits(initArgs)
     // Flatten at define time: copy the base's full (already-flattened) set and values, apply this
-    // prefab's inits on top (the child wins by copy order), and record Pair(IsA, base) plus the
-    // base's own IsA pairs so the new prefab carries its full ancestor set.
+    // prefab's inits on top (the child wins by copy order), and record Pair(IsA, base) plus a pair
+    // for each ancestor of the base so the new prefab carries its full ancestor set.
     const copyDefs = base !== null ? copyableDefsOf(base) : []
-    const ancestors = base !== null ? [host.handleIndex(base), ...isaTargetIndicesOf(host.handleIndex(base))] : []
+    const ancestors = base !== null ? collectAncestors(base) : []
     return buildFromTemplate(base, copyDefs, initDefs, initValues, ancestors, pDef)
   }
 

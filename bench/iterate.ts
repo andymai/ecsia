@@ -225,10 +225,11 @@ export function makeBitEcsIter(n: number): IterCase {
   const py = Position.y
   const vdx = Velocity.dx
   const vdy = Velocity.dy
+  const terms = [Position, Velocity]
   return {
     name: 'bitECS',
     step() {
-      const ents = bitQuery(world, [Position, Velocity])
+      const ents = bitQuery(world, terms)
       for (let i = 0; i < ents.length; i++) {
         const eid = ents[i]!
         px[eid] = px[eid]! + vdx[eid]! * DT
