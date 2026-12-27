@@ -447,24 +447,25 @@ export function createWorld(options: WorldOptions = {}): World {
   const sidecar = new SidecarStore()
   // During an observer drain the rich getter must read the DYING entity's value (RF-REMOVE-READ); the
   // sidecar disambiguates via its generation-stamped pending-clear table, so route reads through
-  // readForObserver while handlers run and through the generation-guarded read otherwise. Stashes exist
-  // from the despawn on, but before the drain only a live entity can read or write, and with
-  // generationBits: 0 the generation does not tell it from the dead tenant.
+  // readForObserver while a pending window is open and through the generation-guarded read otherwise.
+  // With generationBits: 0 the generation does not tell a live entity from the dead tenant. Before the
+  // drain the live entity wins, and while handlers run the dying one does.
   // Reads/writes are keyed by the BOUND handle's generation (not the index's live generation) so a
   // remove-event ref bound to the dying handle reaches its own tenant's stash while a same-window
   // re-mint at the index reads/writes its own slot.
-  const inObserverWindow = (): boolean => observerCommands.deferring && sidecar.hasPending()
+  const readsDyingTenants = (): boolean =>
+    sidecar.hasPending() && (handleLayout.generationBits > 0 || observerCommands.deferring)
   const accessorWorld: AccessorWorld = {
     trackWrite,
     isDying: (handle) =>
-      inObserverWindow() &&
+      readsDyingTenants() &&
       sidecar.isDying(handleIndex(handle, handleLayout) as number, handleGeneration(handle, handleLayout) as number),
     tracking,
     handleIndex: (handle) => handleIndex(handle, handleLayout) as number,
     sidecarRead: (key, index, gen) =>
-      inObserverWindow() ? sidecar.readForObserver(key, index, gen) : sidecar.read(key, index, gen),
+      readsDyingTenants() ? sidecar.readForObserver(key, index, gen) : sidecar.read(key, index, gen),
     sidecarWrite: (key, index, gen, value) =>
-      inObserverWindow() ? sidecar.writeForObserver(key, index, gen, value) : sidecar.write(key, index, gen, value),
+      readsDyingTenants() ? sidecar.writeForObserver(key, index, gen, value) : sidecar.write(key, index, gen, value),
     handleGeneration: (handle) => handleGeneration(handle, handleLayout) as number,
   }
 

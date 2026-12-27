@@ -392,6 +392,17 @@ describe('RF-REMOVE-READ × RF-HYGIENE — same-window respawn at a recycled ind
     expect({ removed, changed }).toEqual({ removed: ['old'], changed: ['written'] })
   })
 
+  test('a lenient ref reads the last values of a despawned entity until the drain', () => {
+    const Label = defineComponent({ text: 'string', size: 'f32' }, { name: 'LabelLenient' })
+    const world = createWorld({ components: asComps(Label) })
+    world.observe(onRemove(Label), () => {})
+    const gone = world.spawnWith([Label, { text: 'old', size: 2 }])
+    world.despawn(gone)
+    const last = (world.entity(gone, { lenient: true }) as unknown as { read(c: unknown): Record<string, unknown> }).read(Label)
+    expect({ text: last['text'], size: last['size'] }).toEqual({ text: 'old', size: 2 })
+    world.observerDrain()
+  })
+
   test('undefined gives the default back on a dying entity, as on a live one', () => {
     const Label = defineComponent({ text: field('string', { default: 'unnamed' }) }, { name: 'LabelDyingUndefined' })
     const world = createWorld({ components: asComps(Label) })
