@@ -65,7 +65,7 @@ export interface EachAnalyzeDeps {
 // match anywhere in the BODY BLOCK (not the outer signature — its own `=>` is fine) forces the proxy
 // fallback. Local `const`/`let` are allowed: they keep the body straight-line. A nested `=>`/`function`
 // (closures), control flow, short-circuit, and spread all bail.
-const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|in|instanceof|typeof)\b|=>|\?|&&|\|\||\.\.\.|`/
+const BANNED = /\b(?:if|for|while|switch|case|do|return|continue|break|function|yield|await|new|delete|void|throw|with|in|instanceof|typeof)\b|=>|\?|&&|\|\||\.\.\.|`/
 // EVERY identifier the generated loop introduces is `__`-prefixed (`__v0`, `__trackWrite`, `__ctx`, …).
 // So a single guard — reject ANY double-underscore in the body — makes a user local collision impossible:
 // it can never shadow a generated name (which would silently corrupt under sloppy-mode `new Function`).

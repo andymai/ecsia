@@ -336,6 +336,10 @@ describe('analyzeEachBody — transform unit', () => {
     },
   )
 
+  test('a with statement falls back, because a write in it does not name its component', () => {
+    expect(analyzeEachBody(fromText('with (e.position) x = 2'), deps as never)).toBeNull()
+  })
+
   test.each([
     ['let n = 1; e.position.x = n+++e.velocity.dx', [0]],
     ['let n = 1; e.position.x = n---e.velocity.dx', [0]],
