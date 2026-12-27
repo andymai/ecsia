@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.30.4](https://github.com/andymai/ecsia/compare/relations-v0.30.3...relations-v0.30.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **relations:** record every ancestor when a prefab extends a re-parented base ([#245](https://github.com/andymai/ecsia/issues/245)) ([7b55c9d](https://github.com/andymai/ecsia/commit/7b55c9df8ad0764a90d7feef120161d1272afff0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.4
+    * @ecsia/schema bumped to 0.30.4
+
 ## [0.30.3](https://github.com/andymai/ecsia/compare/relations-v0.30.2...relations-v0.30.3) (2026-12-26)
 
 
