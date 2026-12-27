@@ -171,7 +171,6 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
   const specs: EachViewSpec[] = []
   const specIndex = new Map<string, number>() // "comp.field" -> views[] index (dedups repeat accesses)
   const writtenIds = new Set<number>()
-  const idByName = new Map<string, number>()
 
   const accessRe = new RegExp(escapeRe(eParam) + '\\s*\\.\\s*([A-Za-z_$][\\w$]*)\\s*\\.\\s*([A-Za-z_$][\\w$]*)', 'g')
   let transformed = ''
@@ -198,7 +197,6 @@ export function analyzeEachBody(body: (...args: never[]) => unknown, deps: EachA
       k = specs.length
       specs.push({ def, field, colIndex })
       specIndex.set(key, k)
-      idByName.set(compName, id)
     }
 
     // Write detection: an assignment operator (or pre/post ++/--) on this access marks the component
