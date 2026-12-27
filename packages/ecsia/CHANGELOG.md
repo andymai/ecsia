@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.30.4](https://github.com/andymai/ecsia/compare/kit-v0.30.3...kit-v0.30.4) (2026-12-27)
+
+
+### Miscellaneous
+
+* **kit:** Synchronize ecsia versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/core bumped to 0.30.4
+    * @ecsia/schema bumped to 0.30.4
+    * @ecsia/relations bumped to 0.30.4
+    * @ecsia/scheduler bumped to 0.30.4
+    * @ecsia/serialization bumped to 0.30.4
+
 ## [0.30.3](https://github.com/andymai/ecsia/compare/kit-v0.30.2...kit-v0.30.3) (2026-12-26)
 
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.30.4](https://github.com/andymai/ecsia/compare/core-v0.30.3...core-v0.30.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **core:** refuse a component name with the "ecsia:" prefix in production too ([#247](https://github.com/andymai/ecsia/issues/247)) ([833dea2](https://github.com/andymai/ecsia/commit/833dea25d4bc750e0307aff808b37a39e4456101))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ecsia/schema bumped to 0.30.4
+
 ## [0.30.3](https://github.com/andymai/ecsia/compare/core-v0.30.2...core-v0.30.3) (2026-12-26)
 
 
