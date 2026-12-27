@@ -1,0 +1,23 @@
+packages/core/src/topics/store.ts
+  s_16e4c3aefa66e5::t_a9f44b2fe7c4a0 97-99,365
+packages/core/test/topics-worker-mirror.property.test.ts
+  s_16e4c3aefa66e5::t_6aa9a2d7e5e33a 2,6
+packages/scheduler/src/workers/worker-body.ts
+  s_16e4c3aefa66e5::t_9d2d6de113bbf7 189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b5f59a188a438f272e1c51ebbf1597d3f1eabb47",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
