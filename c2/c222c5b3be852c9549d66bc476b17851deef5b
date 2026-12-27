@@ -1,0 +1,25 @@
+packages/serialization/src/bootstrap.ts
+  s_16e4c3aefa66e5::t_74c8ea4df64444 116-118
+packages/serialization/src/delta.ts
+  s_16e4c3aefa66e5::t_5ad8e77a66b481 717-718
+packages/serialization/src/deserialize.ts
+  s_16e4c3aefa66e5::t_2724fd08d2eef7 111-112
+packages/serialization/test/m10-validation-edges.unit.test.ts
+  s_16e4c3aefa66e5::t_f69e48626553d6 116-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c2c222c5b3be852c9549d66bc476b17851deef5b",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
