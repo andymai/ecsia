@@ -1,0 +1,23 @@
+README.md
+  s_16e4c3aefa66e5::t_4d2bd8097e7fd3 151
+website/guide/core-concepts.md
+  s_16e4c3aefa66e5::t_0ed6fd4287701d 115
+website/guide/react-bindings.md
+  s_16e4c3aefa66e5::t_bfee0599856018 174-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4019216e9b7851d13e8564b33b06d9e669cf6619",
+  "prompts": {},
+  "sessions": {
+    "s_16e4c3aefa66e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1e0bb5d-a6d5-415e-99cf-262d4d8a7573",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
