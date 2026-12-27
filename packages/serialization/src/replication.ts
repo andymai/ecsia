@@ -163,7 +163,7 @@ export function createReplicationStream(world: World, opts: ReplicationStreamOpt
     if (fieldMasks !== undefined && fieldMasksTick === shared.target) return fieldMasks
     const out = new Map<number, EpsilonSelection>()
     const archs = s.archetypes()
-    releaseStaleTenants(archs, fieldShadow, shared.records)
+    releaseStaleTenants(archs, fieldShadow, shared)
     for (const a of archs) {
       const allRows = shared.changedRowsByArch.get(a.id)
       if (allRows === undefined || allRows.length === 0) continue

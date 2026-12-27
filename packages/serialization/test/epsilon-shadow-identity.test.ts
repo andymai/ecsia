@@ -74,7 +74,7 @@ describe('epsilon shadow follows entity identity', () => {
     const mkQ = () => {
       const P = defineComponent({ x: 'f32' }, { name: 'P' }) as ComponentDef<Schema>
       const Q = defineComponent({ q: 'f32' }, { name: 'Q' }) as ComponentDef<Schema>
-      return { P, Q, world: createWorld({ components: [P, Q] }) }
+      return { P, Q, world: createWorld({ components: [P, Q], maxEntities: 512 }) } // a journal of 1024 records
     }
     const rig = () => {
       const src = mkQ()
@@ -91,7 +91,7 @@ describe('epsilon shadow follows entity identity', () => {
       }
       const x = (h: EntityHandle): number => (dst.world.entity(remap.get(h) as EntityHandle).read(dst.P) as { x: number }).x
       const setX = (h: EntityHandle, v: number): void => void ((src.world.entity(h).write(src.P) as { x: number }).x = v)
-      return { src, e, other, frame, x, setX }
+      return { src, dst, remap, e, other, frame, x, setX }
     }
 
     test('an entity that takes over a row with a near value still converges', () => {
@@ -139,6 +139,36 @@ describe('epsilon shadow follows entity identity', () => {
         setX(e, 5.2)
       })
       expect(x(e)).toBeCloseTo(5.2, 4)
+    })
+
+    test('a component removed and added again converges when structure goes over another channel', () => {
+      const { src, dst, e, remap, x, setX } = rig()
+      const ser = createDeltaSerializer(src.world, src.world.currentTick(), { epsilon: 0.5, granularity, includeStructural: false })
+      const frame = (mutate: () => void): void => {
+        src.world.advanceTick()
+        mutate()
+        applyDelta(dst.world, ser.delta(), remap)
+      }
+      const readd = (): void => {
+        const mirrored = remap.get(e) as EntityHandle
+        src.world.remove(e, src.P)
+        src.world.add(e, src.P)
+        dst.world.remove(mirrored, dst.P)
+        dst.world.add(mirrored, dst.P)
+      }
+      frame(() => setX(e, 5))
+      frame(() => {
+        readd()
+        setX(e, 5.2)
+      })
+      expect(x(e)).toBeCloseTo(5.2, 4)
+      frame(() => {
+        readd()
+        for (let i = 0; i < 600; i++) src.world.despawn(src.world.spawn())
+        expect(src.world.__serialize.drainStructuralSince(ser.sinceTick).gap).toBe(true)
+        setX(e, 5.4)
+      })
+      expect(x(e)).toBeCloseTo(5.4, 4)
     })
   })
 

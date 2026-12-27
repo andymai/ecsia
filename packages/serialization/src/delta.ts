@@ -121,8 +121,10 @@ export function createDeltaSerializer(world: World, sinceTick: number, opts: Del
   // touching changedSince once turns on stamping so subsequent writes stamp the per-row version.
   world.changedSince(0 as EntityHandle, 0)
   // …and (when carrying structure) the persistent structural journal — the since-T STRUCTURAL source
-  // that survives the per-frame shape-log recycle. Both are the delta's two stamping seams.
-  if (includeStructural) s.enableStructuralJournal()
+  // that survives the per-frame shape-log recycle. Both are the delta's two stamping seams. The shadow
+  // needs the journal even when the caller sends the structure over another channel.
+  const usesJournal = includeStructural || epsilon !== undefined
+  if (usesJournal) s.enableStructuralJournal()
   const cur = new WriteCursor(opts.initialOutputBytes ?? 16 * 1024)
   let baseline = sinceTick
   const persistedColumnsOf = createPersistedColumnsCache()
@@ -158,11 +160,9 @@ export function createDeltaSerializer(world: World, sinceTick: number, opts: Del
     // Set for the whole image, emitted or not: the reader's per-column branch is unconditional, so
     // the flag describes the grammar of every block rather than the presence of a group.
     let flags = fieldGranular ? FLAG_IS_DELTA | FLAG_FIELD_GRANULAR : FLAG_IS_DELTA
-    let structuralRecords: readonly SerializeStructuralRecord[] = []
+    const drained = usesJournal ? s.drainStructuralSince(baseline) : { records: [], gap: false }
     if (includeStructural) {
       cur.patchU32(structOffAt, cur.pos)
-      const drained = s.drainStructuralSince(baseline)
-      structuralRecords = drained.records
       // A gap means `baseline` predates the bounded journal's live window: the structural section cannot
       // be reconstructed precisely. The delta still emits values; the receiver must resync from a fresh
       // snapshot (the no-partial-apply delta-gap rule). We flag it via an empty structural section.
@@ -175,7 +175,7 @@ export function createDeltaSerializer(world: World, sinceTick: number, opts: Del
     // --- SECTION V: CHANGED VALUES, version-stamp driven ---
     cur.patchU32(valueOffAt, cur.pos)
     const archs = s.archetypes()
-    releaseStaleTenants(archs, shadow, structuralRecords)
+    releaseStaleTenants(archs, shadow, drained)
     // The FULL changeVersion-selected row set per archetype (the same scan SECTION R rides). Epsilon
     // filters SECTION V's subset below but NEVER SECTION R, so this is computed once and reused.
     const changedRowsByArch = collectChangedRows(world, baseline)
@@ -383,17 +383,22 @@ function growTenants(archShadow: ArchShadow, count: number): void {
  * the tenant's next emission is FRESH. That is the case when the tenant left the row, because it can
  * come back to the same row after another archetype emitted newer values for it. It is also the case
  * after a structural op on the tenant, because a component that was removed and added again restarts
- * from its default on the receiver.
+ * from its default on the receiver. When the journal has a gap, the ops are not known, so every row
+ * is released.
  */
 export function releaseStaleTenants(
   archs: readonly { id: number; count: number; rows: ArrayLike<number> }[],
-  shadow: ReadonlyMap<number, ArchShadow>,
-  records: readonly SerializeStructuralRecord[],
+  shadow: Map<number, ArchShadow>,
+  drained: { readonly records: readonly SerializeStructuralRecord[]; readonly gap: boolean },
 ): void {
   if (shadow.size === 0) return
+  if (drained.gap) {
+    shadow.clear()
+    return
+  }
   const live = new Map(archs.map((a) => [a.id, a]))
   const restructured = new Set<number>()
-  for (const rec of records) restructured.add(rec.handle)
+  for (const rec of drained.records) restructured.add(rec.handle)
   for (const [id, { tenants }] of shadow) {
     const a = live.get(id)
     for (let r = 0; r < tenants.length; r++) {
