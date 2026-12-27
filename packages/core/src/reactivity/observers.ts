@@ -121,6 +121,11 @@ export class ObserverRegistry {
     return this.#count > 0
   }
 
+  /** The id that the next observer gets: each registered observer has a lower one. */
+  get nextObserverId(): number {
+    return this.#seq
+  }
+
   /** True iff any `change`-kind observer is registered — gates the write-log push fast-out. */
   get hasChangeObservers(): boolean {
     return this.#changeCount > 0
@@ -225,15 +230,17 @@ export class ObserverRegistry {
   /**
    * Fire a relation-level pair event for one (subjectIndex, relationId). `pairComponentId` is the
    * synthetic pair id the shape entry carried — exposed on ctx for symmetry, an implementation
-   * detail otherwise (target resolution belongs to rel.targetsOf, always-current truth).
+   * detail otherwise (target resolution belongs to rel.targetsOf, always-current truth). The entry
+   * goes to its component observers first: `before` is {@link nextObserverId} from ahead of that, so
+   * a pair observer that one of them registers starts with the next event.
    */
-  dispatchPair(kind: PairObserverKind, index: number, relationId: number, pairComponentId: number): void {
+  dispatchPair(kind: PairObserverKind, index: number, relationId: number, pairComponentId: number, before = this.#seq): void {
     const bucket = this.#table.get(`${kind}:${relationId}`)
     if (bucket === undefined) return
     const tick = this.#deps.tick()
     for (let i = 0, n = bucket.length; i < n; i++) {
       const obs = bucket[i] as Observer
-      if (obs.disposed) continue
+      if (obs.disposed || obs.id >= before) continue
       const ref = this.#deps.eventRefOf(index)
       obs.handler(ref, { kind, component: pairComponentId as ComponentId, tick })
     }

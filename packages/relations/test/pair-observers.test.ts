@@ -5,7 +5,7 @@
 // always-current truth, by design; the event carries no target identity).
 
 import { describe, expect, test } from 'vitest'
-import { createWorld, onPairAdded, onPairRemoved } from '@ecsia/core'
+import { createWorld, onAdd, onPairAdded, onPairRemoved, onRemove } from '@ecsia/core'
 import type { EntityHandle } from '@ecsia/core'
 import { createRelations } from '../src/index.js'
 
@@ -60,6 +60,36 @@ describe('onPairAdded / onPairRemoved — relation-level, any target', () => {
     rel.removePair(s, Likes, t)
     drain(world)
     expect(seen).toEqual(['once pair-add', 'second pair-add', 'once pair-remove', 'second pair-remove'])
+  })
+
+  test('a pair observer that a component handler registers starts with the next pair event', () => {
+    const world = createWorld({})
+    const rel = createRelations(world)
+    const ChildOf = rel.defineRelation(null, { exclusive: true })
+    const s = world.spawn()
+    const parents = [world.spawn(), world.spawn(), world.spawn()] as const
+    rel.addPair(s, ChildOf, parents[0])
+    drain(world)
+
+    const early: string[] = []
+    const late: string[] = []
+    for (const term of [onPairAdded(ChildOf), onPairRemoved(ChildOf)]) world.observe(term, (_e, ctx) => early.push(ctx.kind))
+    const access = rel.access(ChildOf)
+    const onceAdded = world.observe(onAdd(access), () => {
+      onceAdded.dispose()
+      world.observe(onPairAdded(ChildOf), (_e, ctx) => late.push(ctx.kind))
+    })
+    const onceRemoved = world.observe(onRemove(access), () => {
+      onceRemoved.dispose()
+      world.observe(onPairRemoved(ChildOf), (_e, ctx) => late.push(ctx.kind))
+    })
+
+    rel.addPair(s, ChildOf, parents[1])
+    drain(world)
+    expect({ early, late }).toEqual({ early: ['pair-remove', 'pair-add'], late: [] })
+    rel.addPair(s, ChildOf, parents[2])
+    drain(world)
+    expect(late).toEqual(['pair-remove', 'pair-add'])
   })
 
   test('two relations never cross-fire (per-relation buckets)', () => {

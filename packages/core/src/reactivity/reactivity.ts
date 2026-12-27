@@ -588,6 +588,7 @@ export class Reactivity {
             ? 'remove'
             : null
       if (okind === null) return // CREATE has no per-component observer
+      const before = this.#observers.nextObserverId
       this.#observers.dispatchStructural(okind, index, componentId)
       // Relation-level pair observers (onPairAdded/onPairRemoved): a pair entry ALSO dispatches on
       // its relation, resolved from the synthetic pair id via the relations-installed resolver —
@@ -600,7 +601,7 @@ export class Reactivity {
       ) {
         const relationId = this.#pairObserverResolver(componentId)
         if (relationId >= 0) {
-          this.#observers.dispatchPair(kind === ShapeKind.AddPair ? 'pair-add' : 'pair-remove', index, relationId, componentId)
+          this.#observers.dispatchPair(kind === ShapeKind.AddPair ? 'pair-add' : 'pair-remove', index, relationId, componentId, before)
         }
       }
     })
