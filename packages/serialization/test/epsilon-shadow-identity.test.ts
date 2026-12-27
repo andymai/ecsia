@@ -7,8 +7,9 @@ import { describe, expect, test } from 'vitest'
 import { createHash } from 'node:crypto'
 import { createWorld, defineComponent } from '@ecsia/core'
 import type { ComponentDef, EntityHandle, Schema } from '@ecsia/core'
+import { createRelations } from '@ecsia/relations'
 import { createSnapshotSerializer, createSnapshotDeserializer, createDeltaSerializer, applyDelta } from '../src/index.js'
-import { computeRowFieldMasks, newArchShadow } from '../src/delta.js'
+import { computeRowFieldMasks, newArchShadow, releaseStaleTenants, selectByEpsilon } from '../src/delta.js'
 import { SERIALIZATION_FORMAT_VERSION } from '../src/format.js'
 import type { EpsilonCol } from '../src/delta.js'
 import { scenarioFrames } from './epsilon-byte-identity.fixture.js'
@@ -69,6 +70,154 @@ describe('epsilon shadow follows entity identity', () => {
     expect(mc).toBeDefined()
     expect(dst.world.entity(mc).read(dst.P).x).toBeCloseTo(7.2, 4)
   })
+
+  describe.each(['component', 'field'] as const)('archetype migration, %s granularity', (granularity) => {
+    const mkQ = () => {
+      const P = defineComponent({ x: 'f32' }, { name: 'P' }) as ComponentDef<Schema>
+      const Q = defineComponent({ q: 'f32' }, { name: 'Q' }) as ComponentDef<Schema>
+      return { P, Q, world: createWorld({ components: [P, Q], maxEntities: 512 }) } // a journal of 1024 records
+    }
+    const rig = () => {
+      const src = mkQ()
+      const dst = mkQ()
+      const e = src.world.spawnWith(src.P)
+      const other = src.world.spawnWith(src.P, src.Q)
+      const res = createSnapshotDeserializer(dst.world).load(createSnapshotSerializer(src.world).snapshot(), 'replace')
+      const remap = res.remap as Map<EntityHandle, EntityHandle>
+      const ser = createDeltaSerializer(src.world, src.world.currentTick(), { epsilon: 0.5, granularity })
+      const frame = (mutate: () => void): void => {
+        src.world.advanceTick()
+        mutate()
+        applyDelta(dst.world, ser.delta(), remap)
+      }
+      const x = (h: EntityHandle): number => (dst.world.entity(remap.get(h) as EntityHandle).read(dst.P) as { x: number }).x
+      const setX = (h: EntityHandle, v: number): void => void ((src.world.entity(h).write(src.P) as { x: number }).x = v)
+      return { src, dst, remap, e, other, frame, x, setX }
+    }
+
+    test('an entity that takes over a row with a near value still converges', () => {
+      const { src, e, other, frame, x, setX } = rig()
+      frame(() => {
+        setX(e, 100)
+        setX(other, 0)
+      })
+      frame(() => {
+        src.world.despawn(other)
+        src.world.add(e, src.Q) // lands in the row whose shadow holds the other entity's 0
+        setX(e, 0.25)
+      })
+      expect(x(e)).toBeCloseTo(0.25, 5)
+    })
+
+    test('an entity that comes back to its old row with a near value still converges', () => {
+      const { src, e, frame, x, setX } = rig()
+      frame(() => setX(e, 0))
+      frame(() => {
+        src.world.add(e, src.Q)
+        setX(e, 100)
+      })
+      expect(x(e)).toBeCloseTo(100, 4)
+      frame(() => {
+        src.world.remove(e, src.Q) // the first row still has this entity's 0 in its shadow
+        setX(e, 0.25)
+      })
+      expect(x(e)).toBeCloseTo(0.25, 5)
+    })
+
+    test('a component removed and added again in one window still converges', () => {
+      const { src, e, frame, x, setX } = rig()
+      frame(() => setX(e, 5))
+      frame(() => {
+        src.world.remove(e, src.P)
+        src.world.add(e, src.P) // the receiver's copy restarts from the default 0
+      })
+      expect(x(e)).toBe(0)
+      frame(() => setX(e, 5.2)) // within epsilon of the 5 from before the remove
+      expect(x(e)).toBeCloseTo(5.2, 4)
+      frame(() => {
+        src.world.remove(e, src.P)
+        src.world.add(e, src.P)
+        setX(e, 5.2)
+      })
+      expect(x(e)).toBeCloseTo(5.2, 4)
+    })
+
+    test('a component removed and added again converges when structure goes over another channel', () => {
+      const { src, dst, e, remap, x, setX } = rig()
+      const ser = createDeltaSerializer(src.world, src.world.currentTick(), { epsilon: 0.5, granularity, includeStructural: false })
+      const frame = (mutate: () => void): void => {
+        src.world.advanceTick()
+        mutate()
+        applyDelta(dst.world, ser.delta(), remap)
+      }
+      const readd = (): void => {
+        const mirrored = remap.get(e) as EntityHandle
+        src.world.remove(e, src.P)
+        src.world.add(e, src.P)
+        dst.world.remove(mirrored, dst.P)
+        dst.world.add(mirrored, dst.P)
+      }
+      frame(() => setX(e, 5))
+      frame(() => {
+        readd()
+        setX(e, 5.2)
+      })
+      expect(x(e)).toBeCloseTo(5.2, 4)
+      frame(() => {
+        readd()
+        for (let i = 0; i < 600; i++) src.world.despawn(src.world.spawn())
+        expect(src.world.__serialize.drainStructuralSince(ser.sinceTick).gap).toBe(true)
+        setX(e, 5.4)
+      })
+      expect(x(e)).toBeCloseTo(5.4, 4)
+    })
+  })
+
+  test('the shadow keeps no tenant for a row that the archetype no longer uses', () => {
+    const arch = (count: number) => ({ id: 1, count, rows: Array.from({ length: count }, (_, i) => i), components: [] })
+    const shadow = new Map([[1, newArchShadow(0)]])
+    const wide = arch(1000)
+    selectByEpsilon(wide, wide.rows, shadow, 0, false)
+    releaseStaleTenants([arch(1)], shadow, { records: [], gap: false })
+    expect(shadow.get(1)?.tenantRows).toBe(1)
+    expect(selectByEpsilon(wide, wide.rows, shadow, 0, false).rows).toEqual(wide.rows.slice(1))
+    releaseStaleTenants([], shadow, { records: [], gap: false })
+    expect(shadow.get(1)?.tenantRows).toBe(0)
+    expect(selectByEpsilon(wide, wide.rows, shadow, 0, false).rows).toEqual(wide.rows)
+  })
+
+  test.each(['component', 'field'] as const)(
+    'a new payload on a live pair does not send the numeric fields of its subject, %s granularity',
+    (granularity) => {
+      const mkPair = () => {
+        const base = mk()
+        const relations = createRelations(base.world)
+        return { ...base, relations, Likes: relations.defineRelation({ weight: 'f32' }) }
+      }
+      const src = mkPair()
+      const dst = mkPair()
+      const subject = src.world.spawnWith(src.P)
+      const target = src.world.spawnWith(src.P)
+      src.relations.addPair(subject, src.Likes, target, { weight: 1 })
+      const { remap } = createSnapshotDeserializer(dst.world).load(createSnapshotSerializer(src.world).snapshot(), 'replace')
+      const ser = createDeltaSerializer(src.world, src.world.currentTick(), { epsilon: 0.5, granularity })
+      const frame = (x: number, weight: number): void => {
+        src.world.advanceTick()
+        src.world.entity(subject).write(src.P).x = x
+        src.relations.addPair(subject, src.Likes, target, { weight })
+        applyDelta(dst.world, ser.delta(), remap)
+      }
+      const mirrored = (): { x: number; weight: number } => {
+        const s = remap.get(subject) as EntityHandle
+        const { weight } = dst.relations.getPair(s, dst.Likes, remap.get(target) as EntityHandle).read()
+        return { x: dst.world.entity(s).read(dst.P).x as number, weight }
+      }
+      frame(10, 2)
+      expect(mirrored()).toEqual({ x: 10, weight: 2 })
+      frame(10.25, 3)
+      expect(mirrored()).toEqual({ x: 10, weight: 3 })
+    },
+  )
 
   // Growing an archetype reallocates the shadow column, and `fresh` is COLUMN-scoped: the call that
   // observes the growth reports every candidate row as changed, not just the appended one. The

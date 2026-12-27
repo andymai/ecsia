@@ -143,7 +143,8 @@ message and enforces the rules a hand-rolled loop tends to get wrong:
   chain, and `apply` answers `needBaseline: true` — ask the server for a fresh `baseline()`
   and the stream resumes. An unappliable message is refused whole; the one exception is a
   payload whose bytes are corrupt and throw *mid*-apply, which leaves partially-applied state:
-  the receiver then answers `needBaseline` for every delta until a baseline rebases it.
+  the receiver then answers `needBaseline` for every delta until a baseline rebases it. For a
+  corrupt baseline, `apply` throws first, so catch the error and ask for a fresh `baseline()`.
 - **A producer-side history gap resyncs itself.** The structural journal that feeds deltas
   is a bounded ring; if churn overflows it, `tick()` notices the window can't be covered and
   returns a full baseline instead of a silently incomplete delta.

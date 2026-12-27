@@ -67,9 +67,18 @@ interface ArchetypeRecord {
 }
 
 export function createSnapshotDeserializer(world: World, opts: DeserializeOptions = {}): SnapshotDeserializer {
+  const load = createSnapshotLoader(world, opts)
+  return { load: (bytes, mode) => load(bytes, mode) }
+}
+
+/** Internal: `beforeChange` runs after the header checks, right before the load first touches the world. */
+export function createSnapshotLoader(
+  world: World,
+  opts: DeserializeOptions,
+): (rawBytes: Uint8Array, mode?: 'replace' | 'merge', beforeChange?: () => void) => DeserializeResult {
   const s = world.__serialize
 
-  function load(rawBytes: Uint8Array, mode: 'replace' | 'merge' = 'replace'): DeserializeResult {
+  return function load(rawBytes, mode = 'replace', beforeChange) {
     if (world.phase !== 'serial') {
       throw new Error('load() must run while the world is in its serial phase (outside scheduler.update / worker waves)')
     }
@@ -108,8 +117,8 @@ export function createSnapshotDeserializer(world: World, opts: DeserializeOption
     const schemaHash = cur.u32()
     if (schemaHash !== s.schemaHash()) {
       throw new Error(
-        'serialization: schemaHash mismatch — refusing to load. The snapshot was produced by a different ' +
-          'component schema; load it into a world built with the same components.',
+        `serialization: schemaHash mismatch — refusing to load (receiver ${s.schemaHash()}, snapshot ${schemaHash}). ` +
+          'The snapshot was produced by a different component schema; load it into a world built with the same components.',
       )
     }
     const tick = cur.u32()
@@ -121,6 +130,7 @@ export function createSnapshotDeserializer(world: World, opts: DeserializeOption
     // read so a v1 image is not mis-parsed. 0 means "no RICH section present" even in a v2 image.
     const richSectionOffset = version >= RICH_FORMAT_VERSION ? cur.u32() : 0
 
+    beforeChange?.()
     if (mode === 'replace' && s.aliveCount() > 0) {
       s.clearAll()
     }
@@ -325,8 +335,6 @@ export function createSnapshotDeserializer(world: World, opts: DeserializeOption
 
     return { remap, entitiesCreated: aliveCount, tick }
   }
-
-  return { load }
 }
 
 // Write a raw column slice into the destination column. Non-eid: a direct typed-array set(). eid

@@ -113,7 +113,9 @@ export function attachWorld(bootstrap: WorldBootstrap): WorkerWorldView {
   // matches the producer's — a fail-fast guard against a worker re-wrapping a mismatched buffer set.
   const localSchemaHash = computeRegistryHash(bootstrap.registry)
   if (localSchemaHash !== bootstrap.registry.schemaHash) {
-    throw new Error('attachWorld: schemaHash mismatch — the worker was built from a different component schema than the host (stale worker code)')
+    throw new Error(
+      `attachWorld: schemaHash mismatch (worker ${localSchemaHash}, host ${bootstrap.registry.schemaHash}) — the worker was built from a different component schema than the host (stale worker code)`,
+    )
   }
   const columns = new Map<ColumnKey, { layout: ColumnLayout; view: TypedArray; backing: SharedArrayBuffer }>()
   for (const c of bootstrap.buffers.columns) {

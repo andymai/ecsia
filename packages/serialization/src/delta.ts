@@ -13,8 +13,8 @@
 // a delta since T applied to a stale copy reconstructs the live world INCLUDING shape changes.
 
 import type { ComponentId, EntityHandle, FieldDescriptor } from '@ecsia/schema'
-import { encodeEid, elementBytes } from '@ecsia/core'
-import type { ElementKind, SerializeArchetype, World } from '@ecsia/core'
+import { encodeEid, elementBytes, ShapeKind } from '@ecsia/core'
+import type { ElementKind, SerializeArchetype, SerializeStructuralRecord, World } from '@ecsia/core'
 import { WriteCursor, ReadCursor } from './cursor.js'
 import {
   DELTA_MIN_SUPPORTED_VERSION,
@@ -121,8 +121,10 @@ export function createDeltaSerializer(world: World, sinceTick: number, opts: Del
   // touching changedSince once turns on stamping so subsequent writes stamp the per-row version.
   world.changedSince(0 as EntityHandle, 0)
   // …and (when carrying structure) the persistent structural journal — the since-T STRUCTURAL source
-  // that survives the per-frame shape-log recycle. Both are the delta's two stamping seams.
-  if (includeStructural) s.enableStructuralJournal()
+  // that survives the per-frame shape-log recycle. Both are the delta's two stamping seams. The shadow
+  // needs the journal even when the caller sends the structure over another channel.
+  const usesJournal = includeStructural || epsilon !== undefined
+  if (usesJournal) s.enableStructuralJournal()
   const cur = new WriteCursor(opts.initialOutputBytes ?? 16 * 1024)
   let baseline = sinceTick
   const persistedColumnsOf = createPersistedColumnsCache()
@@ -158,9 +160,9 @@ export function createDeltaSerializer(world: World, sinceTick: number, opts: Del
     // Set for the whole image, emitted or not: the reader's per-column branch is unconditional, so
     // the flag describes the grammar of every block rather than the presence of a group.
     let flags = fieldGranular ? FLAG_IS_DELTA | FLAG_FIELD_GRANULAR : FLAG_IS_DELTA
+    const drained = usesJournal ? s.drainStructuralSince(baseline) : { records: [], gap: false }
     if (includeStructural) {
       cur.patchU32(structOffAt, cur.pos)
-      const drained = s.drainStructuralSince(baseline)
       // A gap means `baseline` predates the bounded journal's live window: the structural section cannot
       // be reconstructed precisely. The delta still emits values; the receiver must resync from a fresh
       // snapshot (the no-partial-apply delta-gap rule). We flag it via an empty structural section.
@@ -173,6 +175,7 @@ export function createDeltaSerializer(world: World, sinceTick: number, opts: Del
     // --- SECTION V: CHANGED VALUES, version-stamp driven ---
     cur.patchU32(valueOffAt, cur.pos)
     const archs = s.archetypes()
+    releaseStaleTenants(archs, shadow, drained)
     // The FULL changeVersion-selected row set per archetype (the same scan SECTION R rides). Epsilon
     // filters SECTION V's subset below but NEVER SECTION R, so this is computed once and reused.
     const changedRowsByArch = collectChangedRows(world, baseline)
@@ -355,6 +358,8 @@ export interface ArchShadow {
    * tenant's emissions (divergence would be unbounded, not <= epsilon). A tenant mismatch makes the
    * row FRESH: emitted and reseeded. */
   tenants: Uint32Array
+  /** Every row from this one on is NO_TENANT. */
+  tenantRows: number
   cols: Map<number, Float64Array>
   /** Per-frame scratch for {@link computeRowFieldMasks}: `maskWords` u32 words per row. Carries no
    * state across calls — only the rows passed to a given call are meaningful after it. */
@@ -365,14 +370,49 @@ export interface ArchShadow {
 const NO_TENANT = 0xffff_ffff
 
 export function newArchShadow(count: number): ArchShadow {
-  return { tenants: new Uint32Array(count).fill(NO_TENANT), cols: new Map(), masks: new Uint32Array(0), maskWords: 1 }
+  return { tenants: new Uint32Array(count).fill(NO_TENANT), tenantRows: count, cols: new Map(), masks: new Uint32Array(0), maskWords: 1 }
 }
 
 function growTenants(archShadow: ArchShadow, count: number): void {
+  archShadow.tenantRows = Math.max(archShadow.tenantRows, count)
   if (archShadow.tenants.length >= count) return
   const grown = new Uint32Array(count).fill(NO_TENANT)
   grown.set(archShadow.tenants)
   archShadow.tenants = grown
+}
+
+/**
+ * Release every shadow row whose cells no longer match what the receiver holds for its tenant, so
+ * the tenant's next emission is FRESH. That is the case when the tenant left the row, because it can
+ * come back to the same row after another archetype emitted newer values for it. It is also the case
+ * after the tenant lost a component: when it gets the component again, the receiver's copy restarts
+ * from the default. No other structural op resets a column. When the journal has a gap, the ops are
+ * not known, so every row is released.
+ */
+export function releaseStaleTenants(
+  archs: readonly { id: number; count: number; rows: ArrayLike<number> }[],
+  shadow: Map<number, ArchShadow>,
+  drained: { readonly records: readonly SerializeStructuralRecord[]; readonly gap: boolean },
+): void {
+  if (shadow.size === 0) return
+  if (drained.gap) {
+    shadow.clear()
+    return
+  }
+  const live = new Map(archs.map((a) => [a.id, a]))
+  const lostComponent = new Set<number>()
+  for (const rec of drained.records) if ((rec.kind as number) === ShapeKind.Remove) lostComponent.add(rec.handle)
+  for (const [id, archShadow] of shadow) {
+    const { tenants } = archShadow
+    const a = live.get(id)
+    const count = Math.min(a?.count ?? 0, archShadow.tenantRows)
+    for (let r = 0; r < count; r++) {
+      const tenant = tenants[r] as number
+      if (a?.rows[r] !== tenant || lostComponent.has(tenant)) tenants[r] = NO_TENANT
+    }
+    tenants.fill(NO_TENANT, count, archShadow.tenantRows)
+    archShadow.tenantRows = count
+  }
 }
 
 // A persisted numeric column paired with its shadow cells, in the archetype's flat (component, column)
@@ -686,8 +726,8 @@ export function applyDelta(
   const schemaHash = cur.u32()
   if (schemaHash !== s.schemaHash()) {
     throw new Error(
-      'serialization: schemaHash mismatch — refusing to apply. The delta was produced by a different ' +
-        'component schema; apply it to a world built with the same components.',
+      `serialization: schemaHash mismatch — refusing to apply (receiver ${s.schemaHash()}, delta ${schemaHash}). ` +
+        'The delta was produced by a different component schema; apply it to a world built with the same components.',
     )
   }
   cur.u32() // baselineTick
@@ -821,7 +861,6 @@ function writeRowField(
   let localColIndex = -1
   let descriptor: FieldDescriptor | undefined
   for (const f of dst.fields) {
-    if (f.ctor === null) continue
     if (f.persist) {
       persistedSeen += 1
       if (persistedSeen === wireFieldIndex) {

@@ -113,7 +113,18 @@ describe('deserialize — header validation gates', () => {
     const bytes = createSnapshotSerializer(world).snapshotCopy()
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     dv.setUint32(8, 0xbadc0de, true) // schemaHash at offset 8
-    expect(() => createSnapshotDeserializer(world).load(bytes)).toThrow(/schemaHash mismatch/)
+    expect(() => createSnapshotDeserializer(world).load(bytes)).toThrow(
+      new RegExp(`schemaHash mismatch.*receiver ${world.__serialize.schemaHash()}, snapshot ${0xbadc0de}`),
+    )
+  })
+
+  it('names both hashes when a delta has the wrong schemaHash', () => {
+    const { world } = makeWorld()
+    const bytes = createDeltaSerializer(world, world.currentTick()).deltaCopy()
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(8, 0xbadc0de, true)
+    expect(() => applyDelta(world, bytes, new Map())).toThrow(
+      new RegExp(`schemaHash mismatch.*receiver ${world.__serialize.schemaHash()}, delta ${0xbadc0de}`),
+    )
   })
 
 })

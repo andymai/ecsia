@@ -13,14 +13,14 @@
 // reordered message means resync via a fresh baseline — there is no ack-based re-emission, and
 // an unappliable message is refused whole. The one exception is a corrupt payload that throws
 // MID-apply: that leaves partially-applied state, so the receiver poisons itself (every delta
-// answers needBaseline) until a baseline's replace-load heals it.
+// answers needBaseline) until a good baseline's replace-load heals it.
 
 import type { EntityHandle } from '@ecsia/schema'
 import type { World } from '@ecsia/core'
 import { WriteCursor, ReadCursor } from './cursor.js'
 import { createSnapshotSerializer } from './snapshot.js'
-import { createSnapshotDeserializer } from './deserialize.js'
-import { createDeltaSerializer, applyDelta, selectByEpsilon } from './delta.js'
+import { createSnapshotLoader } from './deserialize.js'
+import { createDeltaSerializer, applyDelta, releaseStaleTenants, selectByEpsilon } from './delta.js'
 import type { ArchShadow, DeltaOptions, EpsilonSelection } from './delta.js'
 import { createStateView, gatherSharedChangeset } from './interest.js'
 import type { SharedChangeset, StateView, StateViewOptions } from './interest.js'
@@ -148,6 +148,9 @@ export function createReplicationStream(world: World, opts: ReplicationStreamOpt
       sharedSince = tick
       sharedCache = undefined
     }
+    // The baseline carries this flush's values. Without masks for the flush, the field shadow still
+    // holds older ones, and a later write back to such a value would look unchanged.
+    if (fieldMasksTick !== tick) fieldShadow.clear()
   }
   // Field-granular masks over the WORLD's changed rows, computed ONCE per tick against ONE stream-owned
   // shadow and reused by every field-granular view (IM-5 compute-once/mask-per-client). One shared
@@ -159,7 +162,9 @@ export function createReplicationStream(world: World, opts: ReplicationStreamOpt
     const shared = gatherShared()
     if (fieldMasks !== undefined && fieldMasksTick === shared.target) return fieldMasks
     const out = new Map<number, EpsilonSelection>()
-    for (const a of s.archetypes()) {
+    const archs = s.archetypes()
+    releaseStaleTenants(archs, fieldShadow, shared)
+    for (const a of archs) {
       const allRows = shared.changedRowsByArch.get(a.id)
       if (allRows === undefined || allRows.length === 0) continue
       out.set(a.id, selectByEpsilon(a, allRows, fieldShadow, 0, true))
@@ -245,7 +250,10 @@ export interface ReplicationReceiver {
    * CORRUPT PAYLOAD: a delta whose bytes throw mid-apply leaves PARTIALLY-APPLIED state (its
    * structural ops may have landed before the bad bytes were hit), and only a baseline's full
    * replace-load heals it. `apply` catches the throw, answers `needBaseline: true`, and refuses
-   * every subsequent delta the same way until a baseline rebases the world.
+   * every subsequent delta the same way until a baseline rebases the world. A baseline that throws
+   * makes `apply` throw. When its header is refused, the world and the chain stay as they were. After
+   * the header, the world can be empty or partly loaded, `remap` is empty, and deltas are refused in
+   * the same way until a good baseline arrives.
    */
   apply(msg: ReplicationMessage): ReplicationApplyResult
   /** The stream-lifetime producer→receiver entity remap, owned by the receiver (G4). */
@@ -271,11 +279,11 @@ export function createReplicationReceiver(world: World, opts: ReplicationReceive
     ...(opts.compressors !== undefined ? { compressors: opts.compressors } : {}),
     ...(opts.maxBytes !== undefined ? { maxBytes: opts.maxBytes } : {}),
   }
-  const deser = createSnapshotDeserializer(world, decompressOpts)
+  const loadSnapshot = createSnapshotLoader(world, decompressOpts)
   const remap = new Map<EntityHandle, EntityHandle>()
   let lastAppliedTick = -1
-  // Set when a delta threw mid-apply: the world holds partially-applied state that only a
-  // baseline's replace-load can heal, so every delta is refused until one arrives.
+  // Set when a delta or a baseline threw mid-apply: the world holds partially-applied state that
+  // only a baseline's replace-load can heal, so every delta is refused until one arrives.
   let poisoned = false
 
   return {
@@ -287,10 +295,12 @@ export function createReplicationReceiver(world: World, opts: ReplicationReceive
         )
       }
       if (msg.kind === 'baseline') {
-        const result = deser.load(msg.bytes, 'replace')
-        // Rebase: the load minted all-new handles, so prior remap entries are dead. The Map
-        // identity is preserved (callers may hold the `remap` reference).
-        remap.clear()
+        // Rebase: the load clears the world and mints new handles, so it ends every prior remap entry.
+        // The Map identity is preserved (callers may hold the `remap` reference).
+        const result = loadSnapshot(msg.bytes, 'replace', () => {
+          poisoned = true
+          remap.clear()
+        })
         for (const [producer, local] of result.remap) remap.set(producer, local)
         lastAppliedTick = result.tick
         poisoned = false

@@ -371,6 +371,33 @@ describe('interest — field-granular filtered deltas round-trip through the dec
     expect(yOf(B.w, lB, B.P2)).toBeCloseTo(2)
   })
 
+  it('a value that goes back to what the view sent before its re-baseline is sent again', () => {
+    const P = defP()
+    const src = createWorld({ components: [P] })
+    const P2 = defP()
+    const dst = createWorld({ components: [P2] })
+    const stream = createReplicationStream(src)
+    const receiver = createReplicationReceiver(dst)
+    const view = stream.view({ visible: src.query(has(P)), granularity: 'field' })
+    const e = src.spawnWith(P)
+    receiver.apply(view.baseline())
+    const set = (value: number): void => {
+      src.advanceTick()
+      ;(src.entity(e).write(P) as { x: number }).x = value
+    }
+    const mirrored = (): number => x(dst, receiver.remap.get(e) as EntityHandle, P2)
+
+    set(1)
+    receiver.apply(view.delta())
+    expect(mirrored()).toBe(1)
+    set(2)
+    receiver.apply(view.baseline()) // a client that rejoins, with no delta in the same flush
+    expect(mirrored()).toBe(2)
+    set(1)
+    receiver.apply(view.delta())
+    expect(mirrored()).toBe(1)
+  })
+
   it('incremental visibleEntities reflects live membership (not a stale prevVisible)', () => {
     const P = defP()
     const V = defineTag('vis') as unknown as ComponentDef<Schema>
