@@ -743,7 +743,8 @@ export function createRelations(world: World): RelationsApi {
     // only when a SECOND one does — the common single-relation walk iterates the live bucket with
     // no allocation. `seen` records every actually-yielded handle BEFORE the yield (not a snapshot
     // of the first bucket), so a pair removed mid-iteration cannot bring its subject back. A pair
-    // ADDED mid-iteration can: a relation that gains its first bucket after the pre-scan has no set.
+    // ADDED mid-iteration can when the pre-scan found one holder: there is no set, so a later
+    // relation that gains its first bucket yields the subject again.
     let holders = 0
     for (const rt of relations) if (rt.backref.has(tIdx)) holders++
     const seen: Set<EntityHandle> | null = holders >= 2 ? new Set() : null

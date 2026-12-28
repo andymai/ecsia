@@ -144,6 +144,53 @@ describe('subjectsOf(Wildcard, target) — reverse query across ALL relations', 
     expect(out).toEqual([s])
   })
 
+  it('mid-iteration addPair through a later relation: the live walk repeats the subject, a copy does not', () => {
+    const world = createWorld()
+    const rel = createRelations(world)
+    const Likes = rel.defineRelation(null)
+    const Follows = rel.defineRelation(null)
+    const walkedLive = world.spawn()
+    const walkedCopy = world.spawn()
+    const s = world.spawn()
+    rel.addPair(s, Likes, walkedLive)
+    rel.addPair(s, Likes, walkedCopy)
+
+    // Only Likes holds a bucket when the walk opens, so the walk has no dedup set.
+    const live: EntityHandle[] = []
+    for (const subject of rel.subjectsOf(Wildcard, walkedLive)) {
+      live.push(subject)
+      rel.addPair(subject, Follows, walkedLive)
+    }
+    expect(live).toEqual([s, s])
+
+    const copied: EntityHandle[] = []
+    for (const subject of [...rel.subjectsOf(Wildcard, walkedCopy)]) {
+      copied.push(subject)
+      rel.addPair(subject, Follows, walkedCopy)
+    }
+    expect(copied).toEqual([s])
+    expect(rel.hasPair(s, Follows, walkedCopy)).toBe(true)
+  })
+
+  it('mid-iteration addPair when two relations already point at the target: the subject is not repeated', () => {
+    const world = createWorld()
+    const rel = createRelations(world)
+    const Likes = rel.defineRelation(null)
+    const Follows = rel.defineRelation(null)
+    const Guards = rel.defineRelation(null)
+    const target = world.spawn()
+    const s = world.spawn()
+    rel.addPair(s, Likes, target)
+    rel.addPair(s, Follows, target)
+
+    const out: EntityHandle[] = []
+    for (const subject of rel.subjectsOf(Wildcard, target)) {
+      out.push(subject)
+      rel.addPair(subject, Guards, target)
+    }
+    expect(out).toEqual([s])
+  })
+
   it('exclusive re-target: the old parent loses the subject, the new parent gains it', () => {
     const world = createWorld()
     const rel = createRelations(world)
